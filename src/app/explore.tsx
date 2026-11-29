@@ -13,10 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 export default function TabTwoScreen() {
   const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
+  const insets = { ...safeAreaInsets, bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three, };
   const theme = useTheme();
 
   const contentPlatformStyle = Platform.select({
@@ -24,12 +21,10 @@ export default function TabTwoScreen() {
       paddingTop: insets.top,
       paddingLeft: insets.left,
       paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
+      paddingBottom: insets.bottom, },
     web: {
       paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
+      paddingBottom: Spacing.four, },
   });
 
   return (

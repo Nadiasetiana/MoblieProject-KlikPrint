@@ -1,6 +1,4 @@
-
-// Interface untuk satu data produk dari API
-export interface Product {
+export interface Product { //satu product
   id: number;
   title: string;
   description: string;
@@ -9,10 +7,13 @@ export interface Product {
   thumbnail: string;
 }
 
-// Interface untuk keseluruhan response dari API
-export interface ProductResponse {
+export interface ProductResponse { //keseluruhan respone API
   products: Product[];
   total: number;
   skip: number;
   limit: number;
+}
+
+export interface komputer{
+  
 }

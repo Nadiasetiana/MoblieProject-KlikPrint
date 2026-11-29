@@ -2,7 +2,7 @@ import { StyleSheet } from "react-native";
 
 // EXTERNAL STYLE (modul 3.2): style ditulis di file terpisah, lalu di-import ke index.tsx
 export const colors = {
-  teal: "#0F8B6D",
+  purple: "#210a43",
   pink: "#F48FB1",
   background: "#EEF0FF",
   card: "#FFFFFF",
@@ -19,7 +19,7 @@ export const styles = StyleSheet.create({
     fontSize: 28,
     fontWeight: "bold",
     color: colors.textDark,
-    marginTop: 24,
+    marginTop: 30,
     marginBottom: 4,
   },
   subtitle: {
@@ -28,7 +28,7 @@ export const styles = StyleSheet.create({
     marginBottom: 16,
   },
   themeButton: {
-    backgroundColor: colors.teal,
+    backgroundColor: colors.purple,
     padding: 12,
     borderRadius: 12,
     flexDirection: "row",
@@ -39,33 +39,11 @@ export const styles = StyleSheet.create({
   themeButtonText: {
     color: "#FFFFFF",
     fontWeight: "bold",
-    fontSize: 14,
+    fontSize: 12,
     marginLeft: 8,
   },
   content: {
     padding: 20,
-  },
-  header: {
-    backgroundColor: colors.teal,
-    paddingTop: 48,
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-  },
-  logo: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-    marginBottom: 12,
-  },
-  greeting: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#FFFFFF",
-  },
-  greetingSub: {
-    fontSize: 14,
-    color: "#E2E8F0",
-    marginTop: 4,
   },
   sectionTitle: {
     fontSize: 18,
@@ -84,18 +62,7 @@ export const styles = StyleSheet.create({
     elevation: 3,
     shadowColor: "#000",
   },
-  cardIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: colors.background,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
-  },
-  cardBody: {
-    flex: 1,
-  },
+  cardBody: {  flex: 1,  },
   cardTitle: {
     fontSize: 16,
     fontWeight: "bold",
@@ -109,36 +76,31 @@ export const styles = StyleSheet.create({
   cardPrice: {
     fontSize: 13,
     fontWeight: "bold",
-    color: colors.teal,
+    color: colors.pink,
     marginTop: 4,
   },
   badge: {
     backgroundColor: colors.pink,
-    color: "#FFFFFF",
+    color: "#068528",
     fontSize: 11,
     fontWeight: "bold",
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: 8,
     marginLeft: 8,
+    alignSelf: "center",
   },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: "bold",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
+    marginBottom: 8,
   },
   status: {
     fontSize: 12,
     fontWeight: "bold",
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 5,
     overflow: "hidden",
   },
   orderTotal: {

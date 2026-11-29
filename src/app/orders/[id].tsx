@@ -10,7 +10,7 @@ export default function OrderDetails() {
   const order = orders.find((item) => item.id === id);
   const textColor = darkMode ? "#FFFFFF" : "#000000";
   const backgroundColor = darkMode ? "#101827" : "#f6f3f5";
-  const cardColor = darkMode ? "#1E293B" : "#FFFFFF";
+  const cardColor = darkMode ? "#0f0c21" : "#FFFFFF";
 
   return (
     <View style={[styles.container, { backgroundColor }]}>
@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
     paddingTop: 48,
   },
   back: {
-    color: "#0F8B6D",
+    color: "#c41877",
     fontSize: 16,
     fontWeight: "bold",
     marginBottom: 20,
@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   total: {
-    color: "#0F8B6D",
+    color: "#c41877",
     fontSize: 18,
     fontWeight: "bold",
     marginBottom: 10,

@@ -1,11 +1,21 @@
+
 import { useEffect, useState } from "react";
-import { View, Text, ScrollView, Pressable, Alert, Image, ActivityIndicator, } from "react-native";
+import {
+  View,
+  Text,
+  ScrollView,
+  Pressable,
+  Alert,
+  Image,
+  ActivityIndicator,
+} from "react-native";
 
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 
 import { styles } from "../constants/styles";
 import * as themecontext from "../context/themecontext";
+import { useAuth } from "../context/AuthContext";
 
 import { orders, type OrderStatus } from "../data/orders";
 import { services } from "../data/services";
@@ -15,32 +25,29 @@ import { getProducts } from "../services/api";
 
 // Fungsi menentukan warna status pesanan
 const getStatusColor = (status: OrderStatus) => {
-  if (status === "selesai") return "#84ffaf";
-  else if (status === "dicetak") return "#95bbee";
-  else return "#faf3d9";
+  if (status === "selesai") return "#0bb647";
+  else if (status === "dicetak") return "#5295ec";
+  else return "#f2da82";
 };
 
 export default function Index() {
   const router = useRouter();
+
   const { darkMode, toggleTheme } = themecontext.useTheme();
+  const { user, signOut } = useAuth();
 
-  // State untuk menyimpan produk API
+  // State produk API
   const [products, setProducts] = useState<Product[]>([]);
-
-  // State loading
   const [loading, setLoading] = useState(true);
-
-  // State error
   const [error, setError] = useState("");
 
-  // Custom asynchronous function
+  // Mengambil produk dari API
   async function loadProducts() {
     try {
       setLoading(true);
       setError("");
 
       const result = await getProducts();
-
       setProducts(result);
     } catch (err) {
       setError(
@@ -53,16 +60,30 @@ export default function Index() {
     }
   }
 
-  // Mengambil produk saat halaman pertama dibuka
+  // Mengambil produk saat halaman dibuka
   useEffect(() => {
     loadProducts();
   }, []);
 
+  // Fungsi logout
+  const handleLogout = async () => {
+    try {
+      await signOut();
+    } catch (err) {
+      Alert.alert(
+        "Logout Gagal",
+        err instanceof Error
+          ? err.message
+          : "Terjadi kesalahan saat logout."
+      );
+    }
+  };
+
   // Pengaturan warna berdasarkan tema
   const backgroundColor = darkMode ? "#101827" : "#f6f3f5";
   const textColor = darkMode ? "#FFFFFF" : "#000000";
-  const subtitleColor = darkMode ? "#0c3f7e" : "grey";
-  const cardColor = darkMode ? "#1E293B" : "#FFFFFF";
+  const subtitleColor = "grey";
+  const cardColor = darkMode ? "#0f0c21" : "#FFFFFF";
 
   // Format harga ke Rupiah
   const formatRupiah = (amount: number) =>
@@ -98,6 +119,44 @@ export default function Index() {
         </Text>
       </Pressable>
 
+      {/* Informasi akun dan Logout */}
+      <View
+        style={{
+          backgroundColor: cardColor,
+          padding: 15,
+          borderRadius: 12,
+          marginBottom: 16,
+        }}
+      >
+        <Text style={{ color: textColor, marginBottom: 10 }}>
+          Login sebagai:
+        </Text>
+
+        <Text
+          style={{
+            color: textColor,
+            fontWeight: "bold",
+            marginBottom: 12,
+          }}
+        >
+          {user?.email ?? "Pengguna"}
+        </Text>
+
+        <Pressable
+          style={{
+            backgroundColor: "#E85D75",
+            padding: 12,
+            borderRadius: 10,
+            alignItems: "center",
+          }}
+          onPress={handleLogout}
+        >
+          <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+            Logout
+          </Text>
+        </Pressable>
+      </View>
+
       {/* Layanan Cetak */}
       <Text style={[styles.sectionTitle, { color: textColor }]}>
         Layanan Cetak
@@ -124,15 +183,22 @@ export default function Index() {
           />
 
           <View style={styles.cardBody}>
-            <Text style={[styles.cardTitle, { color: textColor }]}>
-              {service.name}
-            </Text>
-
-            {service.badge ? (
-              <Text style={styles.badge}>
-                {service.badge}
+            <View style={styles.titleRow}>
+              <Text
+                style={[
+                  styles.cardTitle,
+                  { color: textColor },
+                ]}
+              >
+                {service.name}
               </Text>
-            ) : null}
+
+              {service.badge ? (
+                <Text style={styles.badge}>
+                  {service.badge}
+                </Text>
+              ) : null}
+            </View>
 
             <Text
               style={[
@@ -155,18 +221,17 @@ export default function Index() {
         Rekomendasi Produk
       </Text>
 
-      {/* Kondisi loading */}
+      {/* Loading */}
       {loading && (
         <View style={{ padding: 20, alignItems: "center" }}>
           <ActivityIndicator size="large" color="green" />
-
           <Text style={{ color: textColor }}>
             Memuat produk...
           </Text>
         </View>
       )}
 
-      {/* Kondisi error */}
+      {/* Error */}
       {!!error && (
         <View style={{ padding: 15 }}>
           <Text style={{ color: "red" }}>
@@ -181,7 +246,7 @@ export default function Index() {
         </View>
       )}
 
-      {/* Menampilkan produk dari API */}
+      {/* Menampilkan produk API */}
       {!loading &&
         !error &&
         products.map((product) => (

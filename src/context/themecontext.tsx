@@ -1,15 +1,9 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  type PropsWithChildren,
-} from "react";
+import { createContext, useContext, useState, type PropsWithChildren,} from "react";
 import { useColorScheme } from "react-native";
 
 type ThemeContextValue = {
   darkMode: boolean;
-  toggleTheme: () => void;
-};
+  toggleTheme: () => void; };
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
@@ -28,10 +22,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
 
 export function useTheme() {
   const context = useContext(ThemeContext);
-
   if (!context) {
-    throw new Error("useTheme must be used within a ThemeProvider");
-  }
-
+    throw new Error("useTheme must be used within a ThemeProvider"); }
   return context;
 }
