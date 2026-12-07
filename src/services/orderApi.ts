@@ -1,0 +1,124 @@
+// =====================================================================
+// DATABASE PESANAN (tabel "orders" di Supabase, lihat supabase-admin.sql)
+// RLS di Supabase yang menentukan siapa melihat apa:
+//   - pelanggan : hanya pesanan miliknya
+//   - admin     : semua pesanan + boleh mengubah status
+// =====================================================================
+import { supabase } from "../lib/supabase";
+import type { Order, OrderStatus, AttachmentSource } from "../data/service";
+
+// Bentuk satu baris di tabel orders
+interface OrderRow {
+  id: string;
+  user_id: string;
+  title: string;
+  total: number;
+  status: OrderStatus;
+  created_at: string;
+  customer_name: string | null;
+  customer_email: string | null;
+  service_name: string | null;
+  sheets: number | null;
+  discount: number | null;
+  voucher_code: string | null;
+  file_name: string | null;
+  file_size: number | null;
+  file_type: string | null;
+  file_source: string | null;
+}
+
+// Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
+export type NewOrderInput = Omit<Order, "id" | "code" | "status" | "createdAt" | "customerName" | "customerEmail">;
+
+// uuid "3f9a2c1e-..." -> kode pendek "KP-3F9A2C" agar mudah disebut ke kasir
+export const toOrderCode = (id: string): string => "KP-" + id.replace(/-/g, "").slice(0, 6).toUpperCase();
+
+// Baris database -> objek Order yang dipakai di layar
+const fromRow = (row: OrderRow): Order => ({
+  id: row.id,
+  code: toOrderCode(row.id),
+  title: row.title,
+  total: row.total,
+  status: row.status,
+  createdAt: row.created_at,
+  customerName: row.customer_name ?? undefined,
+  customerEmail: row.customer_email ?? undefined,
+  serviceName: row.service_name ?? undefined,
+  sheets: row.sheets ?? undefined,
+  discount: row.discount ?? undefined,
+  voucherCode: row.voucher_code ?? undefined,
+  attachment: row.file_name
+    ? {
+        name: row.file_name,
+        uri: "", // file fisiknya ada di HP pelanggan, yang disimpan hanya datanya
+        size: row.file_size ?? undefined,
+        mimeType: row.file_type ?? undefined,
+        source: (row.file_source ?? "dokumen") as AttachmentSource,
+      }
+    : undefined,
+});
+
+// SELECT: terbaru di atas
+export async function fetchOrders(): Promise<Order[]> {
+  const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data as OrderRow[]).map(fromRow);
+}
+
+// INSERT: simpan pesanan baru beserta nama & email pemesan
+export async function insertOrder(
+  input: NewOrderInput,
+  customer: { id: string; name: string; email: string }
+): Promise<Order> {
+  const { data, error } = await supabase
+    .from("orders")
+    .insert({
+      user_id: customer.id,
+      customer_name: customer.name,
+      customer_email: customer.email,
+      title: input.title,
+      total: input.total,
+      service_name: input.serviceName ?? null,
+      sheets: input.sheets ?? 1,
+      discount: input.discount ?? 0,
+      voucher_code: input.voucherCode ?? null,
+      file_name: input.attachment?.name ?? null,
+      file_size: input.attachment?.size ?? null,
+      file_type: input.attachment?.mimeType ?? null,
+      file_source: input.attachment?.source ?? null,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return fromRow(data as OrderRow);
+}
+
+// UPDATE status: hanya berhasil untuk admin (dijaga policy "Admin ubah pesanan")
+export async function updateOrderStatus(id: string, status: OrderStatus): Promise<void> {
+  const { data, error } = await supabase
+    .from("orders")
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select("id");
+  if (error) throw error;
+  // RLS menolak tanpa error -> 0 baris berubah
+  if (!data || data.length === 0) throw new Error("Hanya admin yang boleh mengubah status pesanan.");
+}
+
+// Cek apakah user ada di tabel admins (RLS hanya mengizinkan melihat baris sendiri)
+export async function checkIsAdmin(userId: string): Promise<boolean> {
+  const { data, error } = await supabase.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) return false; // tabel belum dibuat / gagal -> anggap pelanggan
+  return data !== null;
+}
+
+// REALTIME: panggil onChange setiap ada pesanan baru / status berubah
+export function subscribeOrders(onChange: () => void): () => void {
+  const channel = supabase
+    .channel("orders-changes")
+    .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => onChange())
+    .subscribe();
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}

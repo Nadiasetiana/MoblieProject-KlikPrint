@@ -1,37 +1,98 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Order, orders as initialOrders } from "../data/service";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Order, OrderStatus } from "../data/service";
+import { useAuth } from "./authcontext";
+import {
+  fetchOrders,
+  insertOrder,
+  updateOrderStatus,
+  checkIsAdmin,
+  subscribeOrders,
+  type NewOrderInput,
+} from "../services/orderApi";
 
 // Data yang dibagikan ke semua layar (Home, Detail, Buat Pesanan)
-type NewOrderInput = Omit<Order, "id" | "status">;
-
 type OrderContextType = {
   orders: Order[];
-  addOrder: (data: NewOrderInput) => string; // mengembalikan id pesanan baru
+  loading: boolean;
+  error: string;
+  isAdmin: boolean;                                         // true = tampilan admin
+  refresh: () => Promise<void>;
+  addOrder: (data: NewOrderInput) => Promise<string>;       // mengembalikan id pesanan baru
+  setStatus: (id: string, status: OrderStatus) => Promise<void>; // khusus admin
 };
 
 const OrderContext = createContext<OrderContextType | undefined>(undefined);
 
 export function OrderProvider({ children }: { children: ReactNode }) {
-  // useState: daftar pesanan disimpan sebagai state agar bisa bertambah
-  const [orders, setOrders] = useState<Order[]>(initialOrders);
+  const { user } = useAuth();
+  // useState: daftar pesanan dari Supabase
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+  // Alamat file di HP ini (tidak disimpan di database), supaya pratinjau tetap tampil
+  const localUris = useRef<Record<string, string>>({});
 
-  // useEffect: jalan setiap kali jumlah pesanan berubah
+  const withLocalUri = (list: Order[]): Order[] =>
+    list.map((o) =>
+      o.attachment && localUris.current[o.id] ? { ...o, attachment: { ...o.attachment, uri: localUris.current[o.id] } } : o
+    );
+
+  const refresh = useCallback(async () => {
+    if (!user) return;
+    setError("");
+    try {
+      const data = await fetchOrders();
+      setOrders(withLocalUri(data));
+    } catch {
+      setError("Gagal memuat pesanan. Cek koneksi atau tabel orders di Supabase.");
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
+  // useEffect: setiap kali akun berganti -> reset, cek admin, ambil pesanan, dengarkan perubahan
   useEffect(() => {
-    console.log(`Jumlah pesanan sekarang: ${orders.length}`);
-  }, [orders.length]);
+    setOrders([]);
+    setIsAdmin(false);
+    localUris.current = {};
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    checkIsAdmin(user.id).then(setIsAdmin);
+    refresh();
+    const unsubscribe = subscribeOrders(() => refresh()); // realtime
+    return unsubscribe;
+  }, [user?.id]);
 
-  const addOrder = (data: NewOrderInput) => {
-    // Cari nomor terbesar (KP-0021 -> 21), lalu tambah 1
-    const lastNumber = Math.max(...orders.map((o) => parseInt(o.id.replace("KP-", ""), 10)));
-    const newId = "KP-" + String(lastNumber + 1).padStart(4, "0");
+  const addOrder = async (data: NewOrderInput) => {
+    if (!user) throw new Error("Silakan masuk dulu.");
+    const created = await insertOrder(data, {
+      id: user.id,
+      name: user.user_metadata?.full_name ?? user.email ?? "Pelanggan",
+      email: user.email ?? "",
+    });
+    if (data.attachment?.uri) localUris.current[created.id] = data.attachment.uri;
+    setOrders((previous) => [withLocalUri([created])[0], ...previous.filter((o) => o.id !== created.id)]);
+    return created.id;
+  };
 
-    const newOrder: Order = { id: newId, status: "menunggu", ...data };
-    setOrders((previous) => [newOrder, ...previous]); // pesanan baru di paling atas
-    return newId;
+  const setStatus = async (id: string, status: OrderStatus) => {
+    // Optimistic update: layar langsung berubah, dikembalikan kalau gagal
+    const before = orders;
+    setOrders((previous) => previous.map((o) => (o.id === id ? { ...o, status } : o)));
+    try {
+      await updateOrderStatus(id, status);
+    } catch (err) {
+      setOrders(before);
+      throw err;
+    }
   };
 
   return (
-    <OrderContext.Provider value={{ orders, addOrder }}>
+    <OrderContext.Provider value={{ orders, loading, error, isAdmin, refresh, addOrder, setStatus }}>
       {children}
     </OrderContext.Provider>
   );
