@@ -1,11 +1,24 @@
 import { useEffect, useState } from "react";
-import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator, Modal, Image, Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../constants/themecontext";
 import { useOrders } from "../../constants/ordercontext";
-import { services, formatRupiah } from "../../data/service";
+import { services, formatRupiah, formatFileSize, type Attachment } from "../../data/service";
 import { validateVoucher, type Voucher } from "../../services/api";
+// MODUL 5: library akses perangkat
+import * as DocumentPicker from "expo-document-picker"; // pilih file dari penyimpanan HP
+import * as ImagePicker from "expo-image-picker";       // pilih foto dari galeri (library lain)
+import CameraCapture from "../../components/CameraCapture"; // kamera (expo-camera)
+
+// Jenis file yang boleh dicetak: PDF, Word, dan gambar
+const PRINTABLE_TYPES = [
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "image/*",
+];
+const PHOTO_SERVICE_ID = "2"; // id layanan "Cetak Foto" di data/service.ts
 
 // FITUR BARU: form Buat Pesanan
 export default function NewOrderPage() {
@@ -24,6 +37,10 @@ export default function NewOrderPage() {
   const [voucher, setVoucher] = useState<Voucher | null>(null);
   const [voucherMessage, setVoucherMessage] = useState("");
   const [checkingVoucher, setCheckingVoucher] = useState(false);
+  // MODUL 5: file yang akan dicetak + kamera
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [fileError, setFileError] = useState("");
 
   const selectedService = services.find((s) => s.id === serviceId) ?? services[0];
   const subtotal = selectedService.price * sheets;
@@ -71,6 +88,76 @@ export default function NewOrderPage() {
     if (title.trim() !== "") setError("");
   }, [title]);
 
+  // ---------- MODUL 5: LAMPIRAN FILE ----------
+  // Simpan file terpilih ke state + isi judul otomatis
+  // (kalau judul masih kosong atau masih nama file sebelumnya)
+  const attachFile = (file: Attachment) => {
+    if (title.trim() === "" || title === attachment?.name) setTitle(file.name);
+    setAttachment(file);
+    setFileError("");
+  };
+
+  // (1) DOCUMENT PICKER: tidak perlu izin, sistem menampilkan UI pemilih file
+  const handlePickDocument = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: PRINTABLE_TYPES,
+      copyToCacheDirectory: true, // salin ke cache agar file bisa dibaca aplikasi
+      multiple: false,            // hanya 1 file
+    });
+
+    // DocumentPickerCanceledResult -> canceled: true, assets: null
+    // (di browser, batal kadang mengembalikan assets kosong, jadi dicek juga)
+    if (result.canceled || result.assets.length === 0) return;
+
+    // DocumentPickerSuccessResult -> assets berisi array DocumentPickerAsset
+    const file = result.assets[0];
+    attachFile({
+      name: file.name,
+      uri: file.uri,
+      size: file.size,
+      mimeType: file.mimeType,
+      source: "dokumen",
+    });
+  };
+
+  // (2) IMAGE PICKER (library lain): minta izin galeri, lalu buka galeri
+  const handlePickGallery = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Izin ditolak", "KlikPrint tidak bisa membuka galeri tanpa izin.");
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 1, // kualitas penuh, karena akan dicetak
+    });
+    if (result.canceled || result.assets.length === 0) return;
+
+    const photo = result.assets[0];
+    attachFile({
+      name: photo.fileName ?? `Foto_Galeri_${Date.now()}.jpg`,
+      uri: photo.uri,
+      size: photo.fileSize,
+      mimeType: photo.mimeType ?? "image/jpeg",
+      source: "galeri",
+    });
+    setServiceId(PHOTO_SERVICE_ID); // foto otomatis memakai layanan Cetak Foto
+  };
+
+  // (3) CAMERA: hasil jepretan dari komponen CameraCapture
+  const handleCapture = (photo: { uri: string; width: number; height: number }) => {
+    setCameraOpen(false);
+    attachFile({
+      name: `Foto_Dokumen_${Date.now()}.jpg`,
+      uri: photo.uri,
+      mimeType: "image/jpeg",
+      source: "kamera",
+    });
+  };
+
+  const removeAttachment = () => setAttachment(null);
+
   const decreaseSheets = () => setSheets((prev) => (prev > 1 ? prev - 1 : 1));
   const increaseSheets = () => setSheets((prev) => (prev < 100 ? prev + 1 : 100));
 
@@ -84,6 +171,7 @@ export default function NewOrderPage() {
       sheets,
       discount: cut,
       voucherCode: usedVoucher?.code,
+      attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
     });
     // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
     router.replace({ pathname: "/orders/[id]", params: { id: newId } });
@@ -92,6 +180,11 @@ export default function NewOrderPage() {
   const handleSubmit = () => {
     if (title.trim() === "") {
       setError("Nama file / judul pesanan wajib diisi.");
+      return;
+    }
+    // MODUL 5: percetakan butuh file, jadi lampiran wajib ada
+    if (!attachment) {
+      setFileError("Lampirkan file atau foto yang mau dicetak.");
       return;
     }
     // Kode promo sudah diketik tapi belum ditekan "Pakai" -> dicek otomatis dulu
@@ -116,6 +209,53 @@ export default function NewOrderPage() {
 
   return (
     <ScrollView style={[styles.container, { backgroundColor }]} contentContainerStyle={{ paddingBottom: 32 }}>
+      {/* ---------- MODUL 5: FILE YANG DICETAK ---------- */}
+      <Text style={[styles.label, { color: textColor, marginTop: 0 }]}>File yang dicetak</Text>
+      <View style={styles.sourceRow}>
+        <Pressable style={styles.sourceButton} onPress={handlePickDocument}>
+          <Ionicons name="document-attach" size={22} color="#FFFFFF" />
+          <Text style={styles.sourceText}>Pilih File</Text>
+        </Pressable>
+        <Pressable style={styles.sourceButton} onPress={() => setCameraOpen(true)}>
+          <Ionicons name="camera" size={22} color="#FFFFFF" />
+          <Text style={styles.sourceText}>Kamera</Text>
+        </Pressable>
+        <Pressable style={styles.sourceButton} onPress={handlePickGallery}>
+          <Ionicons name="images" size={22} color="#FFFFFF" />
+          <Text style={styles.sourceText}>Galeri</Text>
+        </Pressable>
+      </View>
+
+      {/* Conditional rendering: info file hanya tampil kalau sudah ada lampiran */}
+      {attachment ? (
+        <View style={[styles.fileCard, { backgroundColor: cardColor }]}>
+          {attachment.mimeType?.startsWith("image/") ? (
+            <Image source={{ uri: attachment.uri }} style={styles.thumbnail} />
+          ) : (
+            <View style={[styles.thumbnail, styles.fileIcon]}>
+              <Ionicons name="document-text" size={32} color="#2563EB" />
+            </View>
+          )}
+          <View style={{ flex: 1, marginLeft: 12 }}>
+            <Text style={[styles.optionTitle, { color: textColor }]} numberOfLines={1}>{attachment.name}</Text>
+            <Text style={{ color: subtitleColor, fontSize: 13 }}>
+              {formatFileSize(attachment.size)} · {attachment.mimeType ?? "tipe tidak diketahui"}
+            </Text>
+            <Text style={{ color: subtitleColor, fontSize: 12 }}>Sumber: {attachment.source}</Text>
+            <Text style={{ color: subtitleColor, fontSize: 11 }} numberOfLines={1}>{attachment.uri}</Text>
+          </View>
+          <Pressable onPress={removeAttachment} hitSlop={8}>
+            <Ionicons name="close-circle" size={24} color="#DC2626" />
+          </Pressable>
+        </View>
+      ) : null}
+      {fileError ? <Text style={styles.errorText}>{fileError}</Text> : null}
+
+      {/* Kamera dibuka sebagai layar penuh di atas form */}
+      <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
+        <CameraCapture onCapture={handleCapture} onClose={() => setCameraOpen(false)} />
+      </Modal>
+
       <Text style={[styles.label, { color: textColor }]}>Nama file / judul</Text>
       <TextInput
         style={[styles.input, { backgroundColor: cardColor, color: textColor, borderColor: error ? "#DC2626" : "#CBD5E1" }]}
@@ -206,100 +346,27 @@ export default function NewOrderPage() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 24,
-  },
-  label: {
-    fontSize: 15,
-    fontWeight: "bold",
-    marginTop: 16,
-    marginBottom: 8,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
-  },
-  errorText: {
-    color: "#DC2626",
-    fontSize: 13,
-    marginTop: 6,
-  },
-  option: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 2,
-    marginBottom: 8,
-  },
-  optionTitle: {
-    fontSize: 15,
-    fontWeight: "600",
-  },
-  voucherRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  voucherButton: {
-    paddingHorizontal: 18,
-    height: 44,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    minWidth: 76,
-  },
-  stepper: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 20,
-  },
-  stepButton: {
-    backgroundColor: "#2563EB",
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sheetsText: {
-    fontSize: 22,
-    fontWeight: "bold",
-    minWidth: 40,
-    textAlign: "center",
-  },
-  summary: {
-    marginTop: 24,
-    padding: 16,
-    borderRadius: 12,
-  },
-  totalText: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginTop: 4,
-  },
-  button: {
-    backgroundColor: "green",
-    padding: 14,
-    borderRadius: 10,
-    alignItems: "center",
-    marginTop: 20,
-  },
-  buttonText: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
-    fontSize: 15,
-  },
-  secondaryButton: {
-    padding: 14,
-    alignItems: "center",
-  },
-  link: {
-    color: "#2563EB",
-    fontWeight: "600",
-  },
+  container: { flex: 1, padding: 24 },
+  label: { fontSize: 15, fontWeight: "bold", marginTop: 16, marginBottom: 8 },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  errorText: { color: "#DC2626", fontSize: 13, marginTop: 6 },
+  option: { flexDirection: "row", alignItems: "center", padding: 14, borderRadius: 12, borderWidth: 2, marginBottom: 8 },
+  sourceRow: { flexDirection: "row", gap: 8 },
+  sourceButton: { flex: 1, backgroundColor: "#2563EB", borderRadius: 12, paddingVertical: 12, alignItems: "center", gap: 4 },
+  sourceText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 13 },
+  fileCard: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12, marginTop: 10 },
+  thumbnail: { width: 56, height: 56, borderRadius: 8 },
+  fileIcon: { backgroundColor: "#DBEAFE", alignItems: "center", justifyContent: "center" },
+  optionTitle: { fontSize: 15, fontWeight: "600" },
+  voucherRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  voucherButton: { paddingHorizontal: 18, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", minWidth: 76 },
+  stepper: { flexDirection: "row", alignItems: "center", gap: 20 },
+  stepButton: { backgroundColor: "#2563EB", width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  sheetsText: { fontSize: 22, fontWeight: "bold", minWidth: 40, textAlign: "center" },
+  summary: { marginTop: 24, padding: 16, borderRadius: 12 },
+  totalText: { fontSize: 24, fontWeight: "bold", marginTop: 4 },
+  button: { backgroundColor: "green", padding: 14, borderRadius: 10, alignItems: "center", marginTop: 20 },
+  buttonText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 15 },
+  secondaryButton: { padding: 14, alignItems: "center" },
+  link: { color: "#2563EB", fontWeight: "600" },
 });

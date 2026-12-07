@@ -33,7 +33,26 @@
           "imageWidth": 76
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "KlikPrint memakai kamera untuk memotret dokumen yang ingin dicetak."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "KlikPrint memakai lokasi untuk menghitung jarak dan ongkir pengantaran."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "KlikPrint membuka galeri agar kamu bisa memilih foto untuk dicetak."
+        }
+      ],
+      "expo-document-picker"
     ],
     "experiments": {
       "typedRoutes": true,

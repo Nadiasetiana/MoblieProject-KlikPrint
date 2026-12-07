@@ -5,6 +5,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../constants/themecontext";
 import { formatRupiah } from "../data/service";
 import { getProvinces, getCities, checkDelivery, type Province, type City, type DeliveryInfo } from "../services/api";
+// MODUL 5: akses GPS perangkat
+import * as Location from "expo-location";
+import { STORE_LOCATION, getShippingByDistance, type DistanceShipping } from "../services/location";
 
 // FITUR BARU: Cek Area Pengantaran (data provinsi & kota dari External API)
 export default function DeliveryPage() {
@@ -20,6 +23,45 @@ export default function DeliveryPage() {
   const [result, setResult] = useState<DeliveryInfo | null>(null);
   const [resultError, setResultError] = useState("");
   const scrollRef = useRef<ScrollViewInstance>(null);
+
+  // ---------- MODUL 5: LOKASI GPS ----------
+  const [location, setLocation] = useState<Location.LocationObject | null>(null); // null = belum diambil
+  const [address, setAddress] = useState("");                 // nama daerah hasil reverse geocode
+  const [gpsShipping, setGpsShipping] = useState<DistanceShipping | null>(null);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState("");
+
+  const getMyLocation = async () => {
+    setGpsLoading(true);
+    setGpsError("");
+    try {
+      // 1. Minta izin lokasi (foreground = saat aplikasi sedang dibuka)
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setGpsError("Izin lokasi ditolak. Pilih kota secara manual di bawah.");
+        return;
+      }
+
+      // 2. Ambil posisi sekarang -> LocationObject { coords: { latitude, longitude, accuracy } }
+      const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setLocation(current);
+
+      // 3. Hitung jarak ke toko dan ongkir
+      setGpsShipping(getShippingByDistance(current.coords.latitude, current.coords.longitude));
+
+      // 4. Ubah koordinat jadi nama daerah (tidak tersedia di web, jadi boleh gagal)
+      try {
+        const [place] = await Location.reverseGeocodeAsync(current.coords);
+        if (place) setAddress([place.district, place.city ?? place.subregion, place.region].filter(Boolean).join(", "));
+      } catch {
+        setAddress("");
+      }
+    } catch {
+      setGpsError("Gagal mengambil lokasi. Pastikan GPS/Location Services menyala.");
+    } finally {
+      setGpsLoading(false);
+    }
+  };
 
   // CUSTOM ASYNC FUNCTION: ambil daftar provinsi (async/await + try/catch)
   const loadProvinces = async () => {
@@ -92,6 +134,47 @@ export default function DeliveryPage() {
       <Text style={[styles.description, { color: subtitleColor }]}>
         Pilih provinsi lalu kota tujuan untuk melihat apakah pesananmu bisa diantar dan berapa ongkirnya.
       </Text>
+
+      {/* ---------- MODUL 5: CEK LEWAT GPS ---------- */}
+      <View style={[styles.gpsCard, { backgroundColor: cardColor }]}>
+        <Text style={[styles.sectionTitle, { color: textColor, marginBottom: 4 }]}>Pakai Lokasi Saya</Text>
+        <Text style={{ color: subtitleColor, fontSize: 13, marginBottom: 10 }}>
+          Hitung jarak dari {STORE_LOCATION.name} dan ongkir kurir toko secara otomatis.
+        </Text>
+        <Pressable style={[styles.gpsButton, gpsLoading && { opacity: 0.6 }]} onPress={getMyLocation} disabled={gpsLoading}>
+          {gpsLoading ? (
+            <ActivityIndicator size="small" color="#FFFFFF" />
+          ) : (
+            <>
+              <Ionicons name="locate" size={18} color="#FFFFFF" />
+              <Text style={styles.buttonText}>{location ? "Perbarui Lokasi" : "Ambil Lokasi (GPS)"}</Text>
+            </>
+          )}
+        </Pressable>
+        {gpsError ? <Text style={[styles.errorText, { marginTop: 10, marginBottom: 0 }]}>{gpsError}</Text> : null}
+
+        {/* Conditional rendering: location masih null saat halaman pertama dibuka */}
+        {location && gpsShipping ? (
+          <View style={{ marginTop: 12 }}>
+            {address ? <Text style={[styles.resultTitle, { color: textColor }]}>{address}</Text> : null}
+            <Text style={{ color: subtitleColor }}>Latitude: {location.coords.latitude.toFixed(6)}</Text>
+            <Text style={{ color: subtitleColor }}>Longitude: {location.coords.longitude.toFixed(6)}</Text>
+            <Text style={{ color: subtitleColor }}>Akurasi: ±{Math.round(location.coords.accuracy ?? 0)} m</Text>
+            <Text style={[styles.resultTitle, { color: textColor, marginTop: 8 }]}>
+              Jarak ke toko: {gpsShipping.distanceKm.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km
+            </Text>
+            {gpsShipping.deliverable ? (
+              <Text style={{ color: "green", fontWeight: "600" }}>
+                Bisa diantar kurir toko · {gpsShipping.cost === 0 ? "Gratis ongkir" : `Ongkir ${formatRupiah(gpsShipping.cost)}`} · {gpsShipping.estimate}
+              </Text>
+            ) : (
+              <Text style={{ color: "#DC2626", fontWeight: "600" }}>
+                Di luar jangkauan kurir toko (maks. 25 km). Cek ekspedisi lewat pilihan kota di bawah.
+              </Text>
+            )}
+          </View>
+        ) : null}
+      </View>
 
       {/* Hasil cek pengantaran */}
       {result ? (
@@ -198,6 +281,20 @@ const styles = StyleSheet.create({
     flex: 1,
     marginLeft: 12,
     fontSize: 15,
+  },
+  gpsCard: {
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+  },
+  gpsButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "green",
+    padding: 12,
+    borderRadius: 10,
   },
   resultCard: {
     flexDirection: "row",
