@@ -1,9 +1,10 @@
-import { useEffect } from "react";
-import { View, ActivityIndicator, StyleSheet } from "react-native";
 import { Stack, useRouter, useSegments } from "expo-router";
-import { ThemeProvider } from "../constants/themecontext";
-import { OrderProvider } from "../constants/ordercontext";
+import { useEffect } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { AuthProvider, useAuth } from "../constants/authcontext";
+import { OrderProvider } from "../constants/ordercontext";
+import { getPalette } from "../constants/palette";
+import { ThemeProvider, useTheme } from "../constants/themecontext";
 
 // =====================================================================
 // ROUTE PROTECTION GUARD
@@ -13,6 +14,8 @@ function RootNavigator() {
   const { session, isLoading } = useAuth();
   const segments = useSegments(); // contoh: ["(auth)", "login"] atau ["orders", "new"]
   const router = useRouter();
+  const { darkMode } = useTheme();
+  const c = getPalette(darkMode);
 
   useEffect(() => {
     // RULE 1: masih membaca sesi tersimpan -> jangan redirect dulu
@@ -31,19 +34,38 @@ function RootNavigator() {
 
   return (
     <>
-      <Stack screenOptions={{ headerShown: true }}>
-        <Stack.Screen name="index" options={{ title: "KlikPrint", headerShown: false }}/>
-        <Stack.Screen name="theme" options={{ title: "Pengaturan Tema" }}/>
-        <Stack.Screen name="orders/[id]" options={{ title: "Detail Pesanan" }}/>
-        <Stack.Screen name="orders/new" options={{ title: "Buat Pesanan", presentation: "modal" }}/>
-        <Stack.Screen name="delivery" options={{ title: "Cek Area Pengantaran" }}/>
-        <Stack.Screen name="(auth)/login" options={{ headerShown: false }}/>
+      {/* Header ikut warna tema, tanpa garis bawah, supaya terlihat modern */}
+      <Stack
+        screenOptions={{
+          headerShown: true,
+          headerStyle: { backgroundColor: c.bg },
+          headerTintColor: c.text,
+          headerTitleStyle: { fontWeight: "800" },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Screen
+          name="index"
+          options={{ title: "KlikPrint", headerShown: false }}
+        />
+        <Stack.Screen name="theme" options={{ title: "Tema" }} />
+        <Stack.Screen
+          name="orders/[id]"
+          options={{ title: "Detail Pesanan" }}
+        />
+        <Stack.Screen
+          name="orders/new"
+          options={{ title: "Buat Pesanan", presentation: "modal" }}
+        />
+        <Stack.Screen name="delivery" options={{ title: "Cek Pengantaran" }} />
+        <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 
       {/* Layar loading selama sesi tersimpan dibaca, supaya tidak berkedip */}
       {isLoading ? (
-        <View style={loadingStyles.overlay}>
-          <ActivityIndicator size="large" color="#2563EB" />
+        <View style={[loadingStyles.overlay, { backgroundColor: c.bg }]}>
+          <ActivityIndicator size="large" color={c.primary} />
         </View>
       ) : null}
     </>

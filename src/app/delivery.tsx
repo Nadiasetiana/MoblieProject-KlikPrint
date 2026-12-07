@@ -1,13 +1,34 @@
-import { useEffect, useRef, useState } from "react";
-import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance } from "react-native";
-import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type ScrollViewInstance,
+} from "react-native";
+import { GlassBackground, GlassFill } from "../components/Glass";
+import { getPalette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
 import { formatRupiah } from "../data/service";
-import { getProvinces, getCities, checkDelivery, type Province, type City, type DeliveryInfo } from "../services/api";
+import {
+  checkDelivery,
+  getCities,
+  getProvinces,
+  type City,
+  type DeliveryInfo,
+  type Province,
+} from "../services/api";
 // MODUL 5: akses GPS perangkat
 import * as Location from "expo-location";
-import { STORE_LOCATION, getShippingByDistance, type DistanceShipping } from "../services/location";
+import {
+  STORE_LOCATION,
+  getShippingByDistance,
+  type DistanceShipping,
+} from "../services/location";
 
 // FITUR BARU: Cek Area Pengantaran (data provinsi & kota dari External API)
 export default function DeliveryPage() {
@@ -16,7 +37,9 @@ export default function DeliveryPage() {
 
   const [provinces, setProvinces] = useState<Province[]>([]);
   const [cities, setCities] = useState<City[]>([]);
-  const [selectedProvince, setSelectedProvince] = useState<Province | null>(null);
+  const [selectedProvince, setSelectedProvince] = useState<Province | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [checkingCity, setCheckingCity] = useState<string | null>(null);
@@ -25,8 +48,10 @@ export default function DeliveryPage() {
   const scrollRef = useRef<ScrollViewInstance>(null);
 
   // ---------- MODUL 5: LOKASI GPS ----------
-  const [location, setLocation] = useState<Location.LocationObject | null>(null); // null = belum diambil
-  const [address, setAddress] = useState("");                 // nama daerah hasil reverse geocode
+  const [location, setLocation] = useState<Location.LocationObject | null>(
+    null,
+  ); // null = belum diambil
+  const [address, setAddress] = useState(""); // nama daerah hasil reverse geocode
   const [gpsShipping, setGpsShipping] = useState<DistanceShipping | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState("");
@@ -43,21 +68,35 @@ export default function DeliveryPage() {
       }
 
       // 2. Ambil posisi sekarang -> LocationObject { coords: { latitude, longitude, accuracy } }
-      const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const current = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
       setLocation(current);
 
       // 3. Hitung jarak ke toko dan ongkir
-      setGpsShipping(getShippingByDistance(current.coords.latitude, current.coords.longitude));
+      setGpsShipping(
+        getShippingByDistance(
+          current.coords.latitude,
+          current.coords.longitude,
+        ),
+      );
 
       // 4. Ubah koordinat jadi nama daerah (tidak tersedia di web, jadi boleh gagal)
       try {
         const [place] = await Location.reverseGeocodeAsync(current.coords);
-        if (place) setAddress([place.district, place.city ?? place.subregion, place.region].filter(Boolean).join(", "));
+        if (place)
+          setAddress(
+            [place.district, place.city ?? place.subregion, place.region]
+              .filter(Boolean)
+              .join(", "),
+          );
       } catch {
         setAddress("");
       }
     } catch {
-      setGpsError("Gagal mengambil lokasi. Pastikan GPS/Location Services menyala.");
+      setGpsError(
+        "Gagal mengambil lokasi. Pastikan GPS/Location Services menyala.",
+      );
     } finally {
       setGpsLoading(false);
     }
@@ -106,7 +145,7 @@ export default function DeliveryPage() {
     setResult(null);
     setResultError("");
     checkDelivery(city)
-      .then((info) => setResult(info))           // dari resolve()
+      .then((info) => setResult(info)) // dari resolve()
       .catch((err: Error) => setResultError(err.message)) // dari reject()
       .finally(() => {
         setCheckingCity(null);
@@ -122,216 +161,342 @@ export default function DeliveryPage() {
     setError("");
   };
 
-  const backgroundColor = darkMode ? "#101827" : "#f6f0f4";
-  const textColor = darkMode ? "#FFFFFF" : "#111111";
-  const subtitleColor = darkMode ? "#CBD5E1" : "#666666";
-  const cardColor = darkMode ? "#1E293B" : "#FFFFFF";
+  const c = getPalette(darkMode);
+  // Gaya kartu kaca: transparan + garis tepi terang + bayangan lembut
+  const card = {
+    backgroundColor: c.surface,
+    boxShadow: c.shadow,
+    borderWidth: 1,
+    borderColor: c.border,
+    overflow: "hidden" as const,
+  };
 
   const list: (Province | City)[] = selectedProvince ? cities : provinces;
 
   return (
-    <ScrollView ref={scrollRef} style={[styles.container, { backgroundColor }]} contentContainerStyle={{ paddingBottom: 32 }}>
-      <Text style={[styles.description, { color: subtitleColor }]}>
-        Pilih provinsi lalu kota tujuan untuk melihat apakah pesananmu bisa diantar dan berapa ongkirnya.
-      </Text>
-
-      {/* ---------- MODUL 5: CEK LEWAT GPS ---------- */}
-      <View style={[styles.gpsCard, { backgroundColor: cardColor }]}>
-        <Text style={[styles.sectionTitle, { color: textColor, marginBottom: 4 }]}>Pakai Lokasi Saya</Text>
-        <Text style={{ color: subtitleColor, fontSize: 13, marginBottom: 10 }}>
-          Hitung jarak dari {STORE_LOCATION.name} dan ongkir kurir toko secara otomatis.
-        </Text>
-        <Pressable style={[styles.gpsButton, gpsLoading && { opacity: 0.6 }]} onPress={getMyLocation} disabled={gpsLoading}>
-          {gpsLoading ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <Ionicons name="locate" size={18} color="#FFFFFF" />
-              <Text style={styles.buttonText}>{location ? "Perbarui Lokasi" : "Ambil Lokasi (GPS)"}</Text>
-            </>
-          )}
-        </Pressable>
-        {gpsError ? <Text style={[styles.errorText, { marginTop: 10, marginBottom: 0 }]}>{gpsError}</Text> : null}
-
-        {/* Conditional rendering: location masih null saat halaman pertama dibuka */}
-        {location && gpsShipping ? (
-          <View style={{ marginTop: 12 }}>
-            {address ? <Text style={[styles.resultTitle, { color: textColor }]}>{address}</Text> : null}
-            <Text style={{ color: subtitleColor }}>Latitude: {location.coords.latitude.toFixed(6)}</Text>
-            <Text style={{ color: subtitleColor }}>Longitude: {location.coords.longitude.toFixed(6)}</Text>
-            <Text style={{ color: subtitleColor }}>Akurasi: ±{Math.round(location.coords.accuracy ?? 0)} m</Text>
-            <Text style={[styles.resultTitle, { color: textColor, marginTop: 8 }]}>
-              Jarak ke toko: {gpsShipping.distanceKm.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km
-            </Text>
-            {gpsShipping.deliverable ? (
-              <Text style={{ color: "green", fontWeight: "600" }}>
-                Bisa diantar kurir toko · {gpsShipping.cost === 0 ? "Gratis ongkir" : `Ongkir ${formatRupiah(gpsShipping.cost)}`} · {gpsShipping.estimate}
+    <View style={{ flex: 1 }}>
+      <GlassBackground />
+      <ScrollView
+        ref={scrollRef}
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
+      >
+        {/* ---------- MODUL 5: CEK LEWAT GPS ---------- */}
+        <View style={[styles.gpsCard, { backgroundColor: c.hero }]}>
+          <View style={styles.bubble} />
+          <View style={styles.gpsTop}>
+            <View style={styles.gpsIcon}>
+              <Ionicons name="navigate" size={22} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={styles.gpsTitle}>Pakai Lokasi Saya</Text>
+              <Text style={[styles.gpsSub, { color: c.heroMuted }]}>
+                Hitung jarak dari {STORE_LOCATION.name} dan ongkir kurir toko
+                secara otomatis.
               </Text>
+            </View>
+          </View>
+
+          <Pressable
+            style={[styles.gpsButton, gpsLoading && { opacity: 0.7 }]}
+            onPress={getMyLocation}
+            disabled={gpsLoading}
+          >
+            {gpsLoading ? (
+              <ActivityIndicator size="small" color="#14213D" />
             ) : (
-              <Text style={{ color: "#DC2626", fontWeight: "600" }}>
-                Di luar jangkauan kurir toko (maks. 25 km). Cek ekspedisi lewat pilihan kota di bawah.
-              </Text>
+              <>
+                <Ionicons name="locate" size={18} color="#14213D" />
+                <Text style={styles.gpsButtonText}>
+                  {location ? "Perbarui Lokasi" : "Ambil Lokasi (GPS)"}
+                </Text>
+              </>
             )}
+          </Pressable>
+          {gpsError ? (
+            <View
+              style={[
+                styles.alert,
+                { backgroundColor: "rgba(248,113,113,0.18)" },
+              ]}
+            >
+              <Ionicons name="alert-circle" size={16} color="#FCA5A5" />
+              <Text style={styles.alertText}>{gpsError}</Text>
+            </View>
+          ) : null}
+
+          {/* Conditional rendering: location masih null saat halaman pertama dibuka */}
+          {location && gpsShipping ? (
+            <View style={styles.gpsResult}>
+              {address ? <Text style={styles.address}>{address}</Text> : null}
+              <View style={styles.metricRow}>
+                <View style={styles.metric}>
+                  <Text style={styles.metricValue}>
+                    {gpsShipping.distanceKm.toLocaleString("id-ID", {
+                      maximumFractionDigits: 1,
+                    })}{" "}
+                    km
+                  </Text>
+                  <Text style={[styles.metricLabel, { color: c.heroMuted }]}>
+                    Jarak ke toko
+                  </Text>
+                </View>
+                <View style={styles.metric}>
+                  <Text style={styles.metricValue}>
+                    {gpsShipping.deliverable
+                      ? gpsShipping.cost === 0
+                        ? "Gratis"
+                        : formatRupiah(gpsShipping.cost)
+                      : "-"}
+                  </Text>
+                  <Text style={[styles.metricLabel, { color: c.heroMuted }]}>
+                    Ongkir
+                  </Text>
+                </View>
+                <View style={styles.metric}>
+                  <Text style={styles.metricValue}>{gpsShipping.estimate}</Text>
+                  <Text style={[styles.metricLabel, { color: c.heroMuted }]}>
+                    Estimasi
+                  </Text>
+                </View>
+              </View>
+              <Text style={[styles.coords, { color: c.heroMuted }]}>
+                Latitude: {location.coords.latitude.toFixed(6)} · Longitude:{" "}
+                {location.coords.longitude.toFixed(6)} · Akurasi: ±
+                {Math.round(location.coords.accuracy ?? 0)} m
+              </Text>
+              <Text
+                style={[
+                  styles.verdict,
+                  { color: gpsShipping.deliverable ? "#86EFAC" : "#FCA5A5" },
+                ]}
+              >
+                {gpsShipping.deliverable
+                  ? "✓ Bisa diantar kurir toko"
+                  : "Di luar jangkauan kurir toko (maks. 25 km). Cek ekspedisi lewat pilihan kota di bawah."}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+
+        {/* Hasil cek pengantaran */}
+        {result ? (
+          <View style={[styles.resultCard, { backgroundColor: c.successSoft }]}>
+            <Ionicons name="checkmark-circle" size={24} color={c.success} />
+            <View style={{ flex: 1, marginLeft: 10 }}>
+              <Text style={[styles.resultTitle, { color: c.text }]}>
+                Bisa diantar ke {result.city}
+              </Text>
+              <Text style={{ color: c.muted, marginTop: 2 }}>
+                Ongkir {formatRupiah(result.cost)} · Estimasi {result.estimate}
+              </Text>
+            </View>
           </View>
         ) : null}
-      </View>
-
-      {/* Hasil cek pengantaran */}
-      {result ? (
-        <View style={[styles.resultCard, { backgroundColor: darkMode ? "#14532D" : "#DCFCE7" }]}>
-          <Ionicons name="checkmark-circle" size={24} color="green" />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={[styles.resultTitle, { color: textColor }]}>Bisa diantar ke {result.city}</Text>
-            <Text style={{ color: textColor }}>Ongkir {formatRupiah(result.cost)} · Estimasi {result.estimate}</Text>
+        {resultError ? (
+          <View style={[styles.resultCard, { backgroundColor: c.dangerSoft }]}>
+            <Ionicons name="close-circle" size={24} color={c.danger} />
+            <Text style={{ flex: 1, marginLeft: 10, color: c.text }}>
+              {resultError}
+            </Text>
           </View>
-        </View>
-      ) : null}
-      {resultError ? (
-        <View style={[styles.resultCard, { backgroundColor: darkMode ? "#7F1D1D" : "#FEE2E2" }]}>
-          <Ionicons name="close-circle" size={24} color="#DC2626" />
-          <Text style={{ flex: 1, marginLeft: 10, color: textColor }}>{resultError}</Text>
-        </View>
-      ) : null}
+        ) : null}
 
-      {selectedProvince ? (
-        <View style={styles.rowBetween}>
-          <Text style={[styles.sectionTitle, { color: textColor }]}>Kota di {selectedProvince.name}</Text>
-          <Pressable onPress={backToProvinces}>
-            <Text style={styles.link}>Ganti provinsi</Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Text style={[styles.sectionTitle, { color: textColor }]}>Pilih Provinsi</Text>
-      )}
+        <Text style={[styles.description, { color: c.muted }]}>
+          Atau pilih provinsi lalu kota tujuan untuk cek pengiriman lewat
+          ekspedisi.
+        </Text>
 
-      {loading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#2563EB" />
-          <Text style={{ color: subtitleColor, marginTop: 8 }}>Mengambil data dari server...</Text>
-        </View>
-      ) : null}
+        {selectedProvince ? (
+          <View style={styles.rowBetween}>
+            <Text
+              style={[styles.sectionTitle, { color: c.text }]}
+              numberOfLines={1}
+            >
+              Kota di {selectedProvince.name}
+            </Text>
+            <Pressable onPress={backToProvinces}>
+              <Text style={[styles.link, { color: c.primary }]}>
+                Ganti provinsi
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Text style={[styles.sectionTitle, { color: c.text }]}>
+            Pilih Provinsi
+          </Text>
+        )}
 
-      {error ? (
-        <View style={styles.center}>
-          <Text style={styles.errorText}>{error}</Text>
-          <Pressable
-            style={styles.button}
-            onPress={() => (selectedProvince ? handleSelectProvince(selectedProvince) : loadProvinces())}
-          >
-            <Text style={styles.buttonText}>Coba Lagi</Text>
-          </Pressable>
-        </View>
-      ) : null}
+        {loading ? (
+          <View style={styles.center}>
+            <ActivityIndicator size="large" color={c.primary} />
+            <Text style={{ color: c.muted, marginTop: 8 }}>
+              Mengambil data dari server...
+            </Text>
+          </View>
+        ) : null}
 
-      {!loading && !error
-        ? list.map((item) => (
+        {error ? (
+          <View style={styles.center}>
+            <Text style={[styles.errorText, { color: c.danger }]}>{error}</Text>
             <Pressable
-              key={item.id}
-              style={[styles.item, { backgroundColor: cardColor }]}
+              style={[styles.button, { backgroundColor: c.primary }]}
               onPress={() =>
-                selectedProvince ? handleSelectCity(item as City) : handleSelectProvince(item as Province)
+                selectedProvince
+                  ? handleSelectProvince(selectedProvince)
+                  : loadProvinces()
               }
             >
-              <Ionicons name={selectedProvince ? "business-outline" : "map-outline"} size={20} color="green" />
-              <Text style={[styles.itemText, { color: textColor }]}>{item.name}</Text>
-              {checkingCity === item.id ? (
-                <ActivityIndicator size="small" color="#2563EB" />
-              ) : (
-                <Ionicons name="chevron-forward" size={18} color={subtitleColor} />
-              )}
+              <Text style={[styles.buttonText, { color: c.onPrimary }]}>
+                Coba Lagi
+              </Text>
             </Pressable>
-          ))
-        : null}
+          </View>
+        ) : null}
 
-      <Pressable style={styles.secondaryButton} onPress={() => router.back()}>
-        <Text style={styles.link}>Kembali</Text>
-      </Pressable>
-    </ScrollView>
+        {!loading && !error ? (
+          <View style={[styles.listCard, card]}>
+            <GlassFill />
+            {list.map((item, index) => (
+              <Pressable
+                key={item.id}
+                style={[
+                  styles.item,
+                  index > 0 && { borderTopWidth: 1, borderTopColor: c.border },
+                ]}
+                onPress={() =>
+                  selectedProvince
+                    ? handleSelectCity(item as City)
+                    : handleSelectProvince(item as Province)
+                }
+              >
+                <View
+                  style={[styles.itemIcon, { backgroundColor: c.primarySoft }]}
+                >
+                  <Ionicons
+                    name={selectedProvince ? "business-outline" : "map-outline"}
+                    size={18}
+                    color={c.primary}
+                  />
+                </View>
+                <Text style={[styles.itemText, { color: c.text }]}>
+                  {item.name}
+                </Text>
+                {checkingCity === item.id ? (
+                  <ActivityIndicator size="small" color={c.primary} />
+                ) : (
+                  <Ionicons name="chevron-forward" size={18} color={c.muted} />
+                )}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        <Pressable style={styles.secondaryButton} onPress={() => router.back()}>
+          <Text style={[styles.link, { color: c.primary }]}>Kembali</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-  },
-  description: {
-    fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 16,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: "bold",
-    marginBottom: 10,
-  },
-  rowBetween: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  item: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  itemText: {
-    flex: 1,
-    marginLeft: 12,
-    fontSize: 15,
-  },
+  content: { padding: 16, paddingBottom: 32 },
   gpsCard: {
-    padding: 16,
-    borderRadius: 12,
+    borderRadius: 24,
+    padding: 18,
     marginBottom: 16,
+    overflow: "hidden",
   },
+  bubble: {
+    position: "absolute",
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    top: -60,
+    right: -50,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  gpsTop: { flexDirection: "row", alignItems: "center" },
+  gpsIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.14)",
+  },
+  gpsTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "800" },
+  gpsSub: { fontSize: 12, marginTop: 3, lineHeight: 17 },
   gpsButton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "green",
-    padding: 12,
-    borderRadius: 10,
+    backgroundColor: "#FBF5EA",
+    paddingVertical: 13,
+    borderRadius: 14,
+    marginTop: 16,
   },
+  gpsButtonText: { color: "#14213D", fontWeight: "800", fontSize: 15 },
+  alert: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    marginTop: 12,
+  },
+  alertText: { color: "#FECACA", flex: 1, fontSize: 13 },
+  gpsResult: { marginTop: 16 },
+  address: { color: "#FFFFFF", fontWeight: "700", marginBottom: 10 },
+  metricRow: { flexDirection: "row", gap: 8 },
+  metric: {
+    flex: 1,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderRadius: 14,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  metricValue: { color: "#FFFFFF", fontSize: 16, fontWeight: "800" },
+  metricLabel: { fontSize: 11, marginTop: 2 },
+  coords: { fontSize: 11, marginTop: 10, lineHeight: 16 },
+  verdict: { fontWeight: "700", marginTop: 8 },
+  description: { fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  sectionTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    marginBottom: 10,
+    flexShrink: 1,
+  },
+  rowBetween: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 12,
+  },
+  listCard: { borderRadius: 20, paddingHorizontal: 12 },
+  item: { flexDirection: "row", alignItems: "center", paddingVertical: 12 },
+  itemIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  itemText: { flex: 1, marginLeft: 12, fontSize: 15, fontWeight: "600" },
   resultCard: {
     flexDirection: "row",
     alignItems: "center",
     padding: 14,
-    borderRadius: 12,
+    borderRadius: 16,
     marginBottom: 16,
   },
-  resultTitle: {
-    fontWeight: "bold",
-    fontSize: 15,
-  },
-  center: {
-    alignItems: "center",
-    paddingVertical: 24,
-  },
-  errorText: {
-    color: "#DC2626",
-    textAlign: "center",
-    marginBottom: 12,
-  },
-  button: {
-    backgroundColor: "#2563EB",
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 10,
-  },
-  buttonText: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
-  },
-  secondaryButton: {
-    padding: 14,
-    alignItems: "center",
-  },
-  link: {
-    color: "#2563EB",
-    fontWeight: "600",
-  },
+  resultTitle: { fontWeight: "800", fontSize: 15 },
+  center: { alignItems: "center", paddingVertical: 24 },
+  errorText: { textAlign: "center", marginBottom: 12 },
+  button: { paddingVertical: 11, paddingHorizontal: 22, borderRadius: 12 },
+  buttonText: { fontWeight: "800" },
+  secondaryButton: { padding: 14, alignItems: "center" },
+  link: { fontWeight: "700" },
 });

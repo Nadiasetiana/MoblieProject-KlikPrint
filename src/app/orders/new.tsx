@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { View, Text, TextInput, Pressable, ScrollView, StyleSheet, ActivityIndicator, Modal, Image, Alert } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../constants/themecontext";
 import { useOrders } from "../../constants/ordercontext";
+import { getPalette } from "../../constants/palette";
 import { services, formatRupiah, formatFileSize, type Attachment } from "../../data/service";
 import { validateVoucher, type Voucher } from "../../services/api";
 // MODUL 5: library akses perangkat
 import * as DocumentPicker from "expo-document-picker"; // pilih file dari penyimpanan HP
 import * as ImagePicker from "expo-image-picker";       // pilih foto dari galeri (library lain)
 import CameraCapture from "../../components/CameraCapture"; // kamera (expo-camera)
+import { GlassBackground, GlassFill } from "../../components/Glass";
 
 // Jenis file yang boleh dicetak: PDF, Word, dan gambar
 const PRINTABLE_TYPES = [
@@ -20,15 +22,22 @@ const PRINTABLE_TYPES = [
 ];
 const PHOTO_SERVICE_ID = "2"; // id layanan "Cetak Foto" di data/service.ts
 
+const SOURCE_LABEL = { dokumen: "Dokumen", kamera: "Kamera", galeri: "Galeri" };
+
 // FITUR BARU: form Buat Pesanan
 export default function NewOrderPage() {
   const router = useRouter();
+  // serviceId dikirim dari kartu layanan di Home (opsional)
+  const params = useLocalSearchParams<{ serviceId?: string }>();
   const { darkMode } = useTheme();
+  const c = getPalette(darkMode);
   const { addOrder } = useOrders();
 
   // ---------- useState ----------
   const [title, setTitle] = useState("");                    // nama file / judul pesanan
-  const [serviceId, setServiceId] = useState(services[0].id); // layanan yang dipilih
+  const [serviceId, setServiceId] = useState(
+    services.some((s) => s.id === params.serviceId) ? String(params.serviceId) : services[0].id
+  ); // layanan yang dipilih
   const [sheets, setSheets] = useState(1);                    // jumlah lembar
   const [total, setTotal] = useState(0);                      // total harga
   const [error, setError] = useState("");                     // pesan validasi
@@ -41,6 +50,9 @@ export default function NewOrderPage() {
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [fileError, setFileError] = useState("");
+  // Simpan ke Supabase
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   const selectedService = services.find((s) => s.id === serviceId) ?? services[0];
   const subtotal = selectedService.price * sheets;
@@ -161,20 +173,28 @@ export default function NewOrderPage() {
   const decreaseSheets = () => setSheets((prev) => (prev > 1 ? prev - 1 : 1));
   const increaseSheets = () => setSheets((prev) => (prev < 100 ? prev + 1 : 100));
 
-  // Simpan pesanan; total dihitung langsung dari promo yang dipakai
-  const saveOrder = (usedVoucher: Voucher | null) => {
+  // Simpan pesanan ke Supabase; total dihitung langsung dari promo yang dipakai
+  const saveOrder = async (usedVoucher: Voucher | null) => {
     const cut = usedVoucher ? Math.round((subtotal * usedVoucher.percent) / 100) : 0;
-    const newId = addOrder({
-      title: title.trim(),
-      total: subtotal - cut,
-      serviceName: selectedService.name,
-      sheets,
-      discount: cut,
-      voucherCode: usedVoucher?.code,
-      attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
-    });
-    // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
-    router.replace({ pathname: "/orders/[id]", params: { id: newId } });
+    setSaving(true);
+    setSaveError("");
+    try {
+      const newId = await addOrder({
+        title: title.trim(),
+        total: subtotal - cut,
+        serviceName: selectedService.name,
+        sheets,
+        discount: cut,
+        voucherCode: usedVoucher?.code,
+        attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
+      });
+      // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
+      router.replace({ pathname: "/orders/[id]", params: { id: newId } });
+    } catch {
+      setSaveError("Pesanan gagal dikirim. Cek koneksi internet lalu coba lagi.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleSubmit = () => {
@@ -202,171 +222,285 @@ export default function NewOrderPage() {
     saveOrder(voucher);
   };
 
-  const backgroundColor = darkMode ? "#101827" : "#f6f0f4";
-  const textColor = darkMode ? "#FFFFFF" : "#111111";
-  const subtitleColor = darkMode ? "#CBD5E1" : "#666666";
-  const cardColor = darkMode ? "#1E293B" : "#FFFFFF";
+  // Gaya kartu kaca: transparan + garis tepi terang + bayangan lembut
+  const card = {
+    backgroundColor: c.surface,
+    boxShadow: c.shadow,
+    borderWidth: 1,
+    borderColor: c.border,
+    overflow: "hidden" as const,
+  };
+  const inputStyle = [styles.input, { backgroundColor: c.surfaceAlt, color: c.text, borderColor: c.border }];
+
+  // Tombol kecil sumber file (Pilih File / Kamera / Galeri)
+  const SourceChip = ({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) => (
+    <Pressable style={[styles.chip, { backgroundColor: c.primarySoft }]} onPress={onPress}>
+      <Ionicons name={icon} size={16} color={c.primary} />
+      <Text style={[styles.chipText, { color: c.primary }]}>{label}</Text>
+    </Pressable>
+  );
 
   return (
-    <ScrollView style={[styles.container, { backgroundColor }]} contentContainerStyle={{ paddingBottom: 32 }}>
-      {/* ---------- MODUL 5: FILE YANG DICETAK ---------- */}
-      <Text style={[styles.label, { color: textColor, marginTop: 0 }]}>File yang dicetak</Text>
-      <View style={styles.sourceRow}>
-        <Pressable style={styles.sourceButton} onPress={handlePickDocument}>
-          <Ionicons name="document-attach" size={22} color="#FFFFFF" />
-          <Text style={styles.sourceText}>Pilih File</Text>
-        </Pressable>
-        <Pressable style={styles.sourceButton} onPress={() => setCameraOpen(true)}>
-          <Ionicons name="camera" size={22} color="#FFFFFF" />
-          <Text style={styles.sourceText}>Kamera</Text>
-        </Pressable>
-        <Pressable style={styles.sourceButton} onPress={handlePickGallery}>
-          <Ionicons name="images" size={22} color="#FFFFFF" />
-          <Text style={styles.sourceText}>Galeri</Text>
-        </Pressable>
-      </View>
-
-      {/* Conditional rendering: info file hanya tampil kalau sudah ada lampiran */}
-      {attachment ? (
-        <View style={[styles.fileCard, { backgroundColor: cardColor }]}>
-          {attachment.mimeType?.startsWith("image/") ? (
-            <Image source={{ uri: attachment.uri }} style={styles.thumbnail} />
-          ) : (
-            <View style={[styles.thumbnail, styles.fileIcon]}>
-              <Ionicons name="document-text" size={32} color="#2563EB" />
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <GlassBackground />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {/* ---------- 1. FILE (MODUL 5) ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.stepHeader}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>1</Text>
             </View>
-          )}
-          <View style={{ flex: 1, marginLeft: 12 }}>
-            <Text style={[styles.optionTitle, { color: textColor }]} numberOfLines={1}>{attachment.name}</Text>
-            <Text style={{ color: subtitleColor, fontSize: 13 }}>
-              {formatFileSize(attachment.size)} · {attachment.mimeType ?? "tipe tidak diketahui"}
-            </Text>
-            <Text style={{ color: subtitleColor, fontSize: 12 }}>Sumber: {attachment.source}</Text>
-            <Text style={{ color: subtitleColor, fontSize: 11 }} numberOfLines={1}>{attachment.uri}</Text>
+            <Text style={[styles.stepTitle, { color: c.text }]}>File yang dicetak</Text>
           </View>
-          <Pressable onPress={removeAttachment} hitSlop={8}>
-            <Ionicons name="close-circle" size={24} color="#DC2626" />
-          </Pressable>
-        </View>
-      ) : null}
-      {fileError ? <Text style={styles.errorText}>{fileError}</Text> : null}
 
-      {/* Kamera dibuka sebagai layar penuh di atas form */}
-      <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
-        <CameraCapture onCapture={handleCapture} onClose={() => setCameraOpen(false)} />
-      </Modal>
-
-      <Text style={[styles.label, { color: textColor }]}>Nama file / judul</Text>
-      <TextInput
-        style={[styles.input, { backgroundColor: cardColor, color: textColor, borderColor: error ? "#DC2626" : "#CBD5E1" }]}
-        placeholder="Contoh: Makalah Basis Data.pdf"
-        placeholderTextColor={subtitleColor}
-        value={title}
-        onChangeText={setTitle}
-      />
-      {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-      <Text style={[styles.label, { color: textColor }]}>Pilih layanan</Text>
-      {services.map((service) => {
-        const active = service.id === serviceId;
-        return (
-          <Pressable
-            key={service.id}
-            style={[styles.option, { backgroundColor: cardColor, borderColor: active ? "green" : "transparent" }]}
-            onPress={() => setServiceId(service.id)}
-          >
-            <Ionicons name={active ? "radio-button-on" : "radio-button-off"} size={20} color="green" />
-            <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.optionTitle, { color: textColor }]}>{service.name}</Text>
-              <Text style={{ color: subtitleColor, fontSize: 13 }}>{formatRupiah(service.price)} / lembar</Text>
-            </View>
-          </Pressable>
-        );
-      })}
-
-      <Text style={[styles.label, { color: textColor }]}>Jumlah lembar</Text>
-      <View style={styles.stepper}>
-        <Pressable style={styles.stepButton} onPress={decreaseSheets}>
-          <Ionicons name="remove" size={22} color="#FFFFFF" />
-        </Pressable>
-        <Text style={[styles.sheetsText, { color: textColor }]}>{sheets}</Text>
-        <Pressable style={styles.stepButton} onPress={increaseSheets}>
-          <Ionicons name="add" size={22} color="#FFFFFF" />
-        </Pressable>
-      </View>
-
-      <Text style={[styles.label, { color: textColor }]}>Kode promo (opsional)</Text>
-      <View style={styles.voucherRow}>
-        <TextInput
-          style={[styles.input, { flex: 1, minWidth: 0, backgroundColor: cardColor, color: textColor, borderColor: voucher ? "green" : "#CBD5E1" }]}
-          placeholder="Contoh: HEMAT10"
-          placeholderTextColor={subtitleColor}
-          autoCapitalize="characters"
-          value={voucherCode}
-          editable={!voucher}
-          onChangeText={setVoucherCode}
-        />
-        <Pressable
-          style={[styles.voucherButton, { backgroundColor: voucher ? "#DC2626" : "#2563EB" }]}
-          onPress={voucher ? removeVoucher : handleApplyVoucher}
-          disabled={checkingVoucher}
-        >
-          {checkingVoucher ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
+          {/* Conditional rendering: area pilih file saat kosong, kartu file saat sudah ada */}
+          {attachment ? (
+            <>
+              <View style={[styles.fileCard, { backgroundColor: c.surfaceAlt, borderColor: c.border }]}>
+                {attachment.mimeType?.startsWith("image/") ? (
+                  <Image source={{ uri: attachment.uri }} style={styles.thumbnail} />
+                ) : (
+                  <View style={[styles.thumbnail, styles.center, { backgroundColor: c.primarySoft }]}>
+                    <Ionicons name="document-text" size={28} color={c.primary} />
+                  </View>
+                )}
+                <View style={{ flex: 1, marginLeft: 12 }}>
+                  <Text style={[styles.fileName, { color: c.text }]} numberOfLines={1}>{attachment.name}</Text>
+                  <Text style={[styles.fileMeta, { color: c.muted }]} numberOfLines={1}>
+                    {formatFileSize(attachment.size)} · {attachment.mimeType ?? "tipe tidak diketahui"}
+                  </Text>
+                  <Text style={[styles.fileMeta, { color: c.muted }]}>Sumber: {attachment.source}</Text>
+                  <Text style={[styles.fileUri, { color: c.muted }]} numberOfLines={1}>{attachment.uri}</Text>
+                </View>
+                <Pressable onPress={removeAttachment} hitSlop={10} accessibilityLabel="Hapus lampiran">
+                  <Ionicons name="close-circle" size={24} color={c.danger} />
+                </Pressable>
+              </View>
+              <Text style={[styles.helper, { color: c.muted }]}>Ganti dengan:</Text>
+              <View style={styles.chipRow}>
+                <SourceChip icon="document-attach" label="Pilih File" onPress={handlePickDocument} />
+                <SourceChip icon="camera" label="Kamera" onPress={() => setCameraOpen(true)} />
+                <SourceChip icon="images" label="Galeri" onPress={handlePickGallery} />
+              </View>
+            </>
           ) : (
-            <Text style={styles.buttonText}>{voucher ? "Hapus" : "Pakai"}</Text>
+            <>
+              <Pressable
+                style={[styles.dropzone, { borderColor: fileError ? c.danger : c.primary, backgroundColor: c.primarySoft }]}
+                onPress={handlePickDocument}
+              >
+                <View style={[styles.dropIcon, { backgroundColor: c.surface }]}>
+                  <Ionicons name="cloud-upload" size={26} color={c.primary} />
+                </View>
+                <Text style={[styles.dropTitle, { color: c.text }]}>Pilih File</Text>
+                <Text style={[styles.dropSub, { color: c.muted }]}>PDF, Word, atau gambar dari HP</Text>
+              </Pressable>
+              <Text style={[styles.helper, { color: c.muted }]}>atau ambil langsung dari:</Text>
+              <View style={styles.chipRow}>
+                <SourceChip icon="camera" label="Kamera" onPress={() => setCameraOpen(true)} />
+                <SourceChip icon="images" label="Galeri" onPress={handlePickGallery} />
+              </View>
+            </>
           )}
+          {fileError ? <Text style={[styles.errorText, { color: c.danger }]}>{fileError}</Text> : null}
+
+          <Text style={[styles.label, { color: c.text }]}>Nama file / judul</Text>
+          {/* Dibungkus View supaya input selalu di atas lapisan kaca (perlu untuk versi web) */}
+          <View>
+            <TextInput
+              style={[inputStyle, error ? { borderColor: c.danger } : null]}
+              placeholder="Contoh: Makalah Basis Data.pdf"
+              placeholderTextColor={c.muted}
+              value={title}
+              onChangeText={setTitle}
+            />
+          </View>
+          {error ? <Text style={[styles.errorText, { color: c.danger }]}>{error}</Text> : null}
+        </View>
+
+        {/* Kamera dibuka sebagai layar penuh di atas form */}
+        <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
+          <CameraCapture onCapture={handleCapture} onClose={() => setCameraOpen(false)} />
+        </Modal>
+
+        {/* ---------- 2. LAYANAN ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.stepHeader}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>2</Text>
+            </View>
+            <Text style={[styles.stepTitle, { color: c.text }]}>Pilih layanan</Text>
+          </View>
+          <View style={styles.serviceRow}>
+            {services.map((service) => {
+              const active = service.id === serviceId;
+              return (
+                <Pressable
+                  key={service.id}
+                  style={[
+                    styles.serviceTile,
+                    { borderColor: active ? c.primary : c.border, backgroundColor: active ? c.primarySoft : c.surface },
+                  ]}
+                  onPress={() => setServiceId(service.id)}
+                >
+                  {active ? (
+                    <View style={[styles.checkDot, { backgroundColor: c.primary }]}>
+                      <Ionicons name="checkmark" size={12} color={c.onPrimary} />
+                    </View>
+                  ) : null}
+                  <Ionicons name={service.icon} size={24} color={active ? c.primary : c.muted} />
+                  <Text style={[styles.serviceName, { color: c.text }]} numberOfLines={1}>{service.name.replace("Cetak ", "")}</Text>
+                  <Text style={[styles.servicePrice, { color: c.muted }]}>{formatRupiah(service.price)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ---------- 3. JUMLAH & PROMO ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.stepHeader}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>3</Text>
+            </View>
+            <Text style={[styles.stepTitle, { color: c.text }]}>Jumlah & promo</Text>
+          </View>
+
+          <View style={styles.rowBetween}>
+            <View>
+              <Text style={[styles.rowLabel, { color: c.text }]}>Jumlah lembar</Text>
+              <Text style={[styles.fileMeta, { color: c.muted }]}>{formatRupiah(selectedService.price)} / lembar</Text>
+            </View>
+            <View style={[styles.stepper, { backgroundColor: c.surfaceAlt }]}>
+              <Pressable style={[styles.stepButton, { backgroundColor: c.surface }]} onPress={decreaseSheets}>
+                <Ionicons name="remove" size={18} color={c.text} />
+              </Pressable>
+              <Text style={[styles.sheetsText, { color: c.text }]}>{sheets}</Text>
+              <Pressable style={[styles.stepButton, { backgroundColor: c.primary }]} onPress={increaseSheets}>
+                <Ionicons name="add" size={18} color={c.onPrimary} />
+              </Pressable>
+            </View>
+          </View>
+
+          <Text style={[styles.label, { color: c.text }]}>Kode promo (opsional)</Text>
+          <View style={styles.voucherRow}>
+            <TextInput
+              style={[inputStyle, { flex: 1, minWidth: 0 }, voucher ? { borderColor: c.success } : null]}
+              placeholder="Contoh: HEMAT10"
+              placeholderTextColor={c.muted}
+              autoCapitalize="characters"
+              value={voucherCode}
+              editable={!voucher}
+              onChangeText={setVoucherCode}
+            />
+            <Pressable
+              style={[styles.voucherButton, { backgroundColor: voucher ? c.dangerSoft : c.primary }]}
+              onPress={voucher ? removeVoucher : handleApplyVoucher}
+              disabled={checkingVoucher}
+            >
+              {checkingVoucher ? (
+                <ActivityIndicator size="small" color={voucher ? c.danger : c.onPrimary} />
+              ) : (
+                <Text style={[styles.voucherButtonText, { color: voucher ? c.danger : c.onPrimary }]}>{voucher ? "Hapus" : "Pakai"}</Text>
+              )}
+            </Pressable>
+          </View>
+          {voucherMessage ? (
+            <Text style={[styles.helper, { color: voucher ? c.success : c.danger, marginTop: 8 }]}>{voucherMessage}</Text>
+          ) : null}
+        </View>
+
+        {/* router.back(): batal, kembali ke halaman sebelumnya */}
+        <Pressable style={styles.cancel} onPress={() => router.back()}>
+          <Text style={[styles.cancelText, { color: c.muted }]}>Batal</Text>
+        </Pressable>
+      </ScrollView>
+
+      {/* ---------- RINGKASAN (menempel di bawah) ---------- */}
+      <View style={[styles.bottomBar, { backgroundColor: c.surface, borderTopColor: c.border }]}>
+        <GlassFill />
+        <View style={{ flex: 1 }}>
+          {saveError ? (
+            <Text style={[styles.fileMeta, { color: c.danger }]} numberOfLines={2}>{saveError}</Text>
+          ) : (
+            <Text style={[styles.fileMeta, { color: c.muted }]} numberOfLines={1}>
+              {selectedService.name} × {sheets}
+              {voucher ? ` · -${formatRupiah(discount)}` : ""}
+            </Text>
+          )}
+          <Text style={[styles.totalText, { color: c.text }]}>{formatRupiah(total)}</Text>
+        </View>
+        <Pressable
+          style={[styles.submit, { backgroundColor: c.primary }, (checkingVoucher || saving) && { opacity: 0.6 }]}
+          onPress={handleSubmit}
+          disabled={checkingVoucher || saving}
+        >
+          <Text style={[styles.submitText, { color: c.onPrimary }]}>
+            {checkingVoucher ? "Mengecek..." : saving ? "Mengirim..." : "Kirim Pesanan"}
+          </Text>
+          {!checkingVoucher && !saving ? <Ionicons name="paper-plane" size={16} color={c.onPrimary} /> : null}
         </Pressable>
       </View>
-      {voucherMessage ? (
-        <Text style={{ color: voucher ? "green" : "#DC2626", fontSize: 13, marginTop: 6 }}>{voucherMessage}</Text>
-      ) : null}
-
-      <View style={[styles.summary, { backgroundColor: cardColor }]}>
-        <Text style={{ color: subtitleColor }}>
-          {selectedService.name} × {sheets} lembar = {formatRupiah(subtotal)}
-        </Text>
-        {voucher ? (
-          <Text style={{ color: "#DC2626", marginTop: 2 }}>
-            {voucher.label}: -{formatRupiah(discount)}
-          </Text>
-        ) : null}
-        <Text style={[styles.totalText, { color: darkMode ? "#86EFAC" : "green" }]}>{formatRupiah(total)}</Text>
-      </View>
-
-      <Pressable style={[styles.button, checkingVoucher && { opacity: 0.6 }]} onPress={handleSubmit} disabled={checkingVoucher}>
-        <Text style={styles.buttonText}>{checkingVoucher ? "Mengecek kode promo..." : "Kirim Pesanan"}</Text>
-      </Pressable>
-      {/* router.back(): batal, kembali ke halaman sebelumnya */}
-      <Pressable style={styles.secondaryButton} onPress={() => router.back()}>
-        <Text style={styles.link}>Batal</Text>
-      </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24 },
-  label: { fontSize: 15, fontWeight: "bold", marginTop: 16, marginBottom: 8 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
-  errorText: { color: "#DC2626", fontSize: 13, marginTop: 6 },
-  option: { flexDirection: "row", alignItems: "center", padding: 14, borderRadius: 12, borderWidth: 2, marginBottom: 8 },
-  sourceRow: { flexDirection: "row", gap: 8 },
-  sourceButton: { flex: 1, backgroundColor: "#2563EB", borderRadius: 12, paddingVertical: 12, alignItems: "center", gap: 4 },
-  sourceText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 13 },
-  fileCard: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12, marginTop: 10 },
-  thumbnail: { width: 56, height: 56, borderRadius: 8 },
-  fileIcon: { backgroundColor: "#DBEAFE", alignItems: "center", justifyContent: "center" },
-  optionTitle: { fontSize: 15, fontWeight: "600" },
+  content: { padding: 16, paddingBottom: 120 },
+  card: { borderRadius: 20, padding: 16, marginBottom: 14 },
+  center: { alignItems: "center", justifyContent: "center" },
+  stepHeader: { flexDirection: "row", alignItems: "center", marginBottom: 14 },
+  stepBadge: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", marginRight: 10 },
+  stepBadgeText: { fontSize: 12, fontWeight: "800" },
+  stepTitle: { fontSize: 16, fontWeight: "800" },
+  dropzone: { borderWidth: 1.5, borderStyle: "dashed", borderRadius: 18, paddingVertical: 22, alignItems: "center" },
+  dropIcon: { width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  dropTitle: { fontSize: 16, fontWeight: "800" },
+  dropSub: { fontSize: 12, marginTop: 4 },
+  helper: { fontSize: 12, marginTop: 12, marginBottom: 8 },
+  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 9, paddingHorizontal: 14, borderRadius: 12 },
+  chipText: { fontSize: 13, fontWeight: "700" },
+  fileCard: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 16, borderWidth: 1 },
+  thumbnail: { width: 56, height: 56, borderRadius: 12 },
+  fileName: { fontSize: 15, fontWeight: "700" },
+  fileMeta: { fontSize: 12, marginTop: 2 },
+  fileUri: { fontSize: 10, marginTop: 2 },
+  label: { fontSize: 14, fontWeight: "700", marginTop: 16, marginBottom: 8 },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
+  errorText: { fontSize: 13, marginTop: 8 },
+  serviceRow: { flexDirection: "row", gap: 10 },
+  serviceTile: { flex: 1, alignItems: "center", paddingVertical: 14, paddingHorizontal: 6, borderRadius: 16, borderWidth: 1.5 },
+  checkDot: { position: "absolute", top: 8, right: 8, width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  serviceName: { fontSize: 13, fontWeight: "800", marginTop: 8 },
+  servicePrice: { fontSize: 11, marginTop: 2 },
+  rowBetween: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  rowLabel: { fontSize: 14, fontWeight: "700" },
+  stepper: { flexDirection: "row", alignItems: "center", padding: 4, borderRadius: 14 },
+  stepButton: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  sheetsText: { fontSize: 17, fontWeight: "800", minWidth: 40, textAlign: "center" },
   voucherRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  voucherButton: { paddingHorizontal: 18, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", minWidth: 76 },
-  stepper: { flexDirection: "row", alignItems: "center", gap: 20 },
-  stepButton: { backgroundColor: "#2563EB", width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  sheetsText: { fontSize: 22, fontWeight: "bold", minWidth: 40, textAlign: "center" },
-  summary: { marginTop: 24, padding: 16, borderRadius: 12 },
-  totalText: { fontSize: 24, fontWeight: "bold", marginTop: 4 },
-  button: { backgroundColor: "green", padding: 14, borderRadius: 10, alignItems: "center", marginTop: 20 },
-  buttonText: { color: "#FFFFFF", fontWeight: "bold", fontSize: 15 },
-  secondaryButton: { padding: 14, alignItems: "center" },
-  link: { color: "#2563EB", fontWeight: "600" },
+  voucherButton: { paddingHorizontal: 18, height: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", minWidth: 80 },
+  voucherButtonText: { fontWeight: "800", fontSize: 14 },
+  cancel: { alignItems: "center", padding: 12 },
+  cancelText: { fontWeight: "700" },
+  bottomBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+    borderTopWidth: 1,
+    overflow: "hidden",
+  },
+  totalText: { fontSize: 22, fontWeight: "800", marginTop: 2 },
+  submit: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 14, paddingHorizontal: 20, borderRadius: 16 },
+  submitText: { fontWeight: "800", fontSize: 15 },
 });
