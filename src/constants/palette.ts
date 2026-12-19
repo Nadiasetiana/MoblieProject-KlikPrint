@@ -6,17 +6,17 @@ import type { OrderStatus } from "../data/service";
 // dan dark mode cukup diatur di satu tempat.
 // =====================================================================
 export type Palette = {
-  bg: string;          // warna dasar halaman (di belakang efek kaca)
-  surface: string;     // kartu kaca (transparan)
-  surfaceAlt: string;  // kartu sekunder / input
-  border: string;      // garis tepi kaca (pantulan cahaya)
+  bg: string; // warna dasar halaman (di belakang efek kaca)
+  surface: string; // kartu kaca (transparan)
+  surfaceAlt: string; // kartu sekunder / input
+  border: string; // garis tepi kaca (pantulan cahaya)
   text: string;
-  muted: string;       // teks sekunder
-  primary: string;     // warna utama (tombol, link, ikon aktif)
+  muted: string; // teks sekunder
+  primary: string; // warna utama (tombol, link, ikon aktif)
   primarySoft: string; // latar lembut untuk ikon & chip
-  onPrimary: string;   // teks di atas warna utama
-  hero: string;        // latar header
-  heroMuted: string;   // teks sekunder di atas header
+  onPrimary: string; // teks di atas warna utama
+  hero: string; // latar header
+  heroMuted: string; // teks sekunder di atas header
   success: string;
   successSoft: string;
   warning: string;
@@ -25,8 +25,8 @@ export type Palette = {
   dangerSoft: string;
   info: string;
   infoSoft: string;
-  shadow: string;      // bayangan kartu (CSS box-shadow)
-  blobs: string[];     // warna gumpalan cahaya di latar (efek kaca)
+  shadow: string; // bayangan kartu (CSS box-shadow)
+  blobs: string[]; // warna gumpalan cahaya di latar (efek kaca)
   dark: boolean;
 };
 
@@ -52,7 +52,11 @@ const light: Palette = {
   info: "#28477D",
   infoSoft: "rgba(40, 71, 125, 0.10)",
   shadow: "0px 10px 30px rgba(20, 33, 61, 0.10)",
-  blobs: ["rgba(20, 33, 61, 0.22)", "rgba(214, 178, 120, 0.55)", "rgba(120, 150, 200, 0.30)"],
+  blobs: [
+    "rgba(20, 33, 61, 0.22)",
+    "rgba(214, 178, 120, 0.55)",
+    "rgba(120, 150, 200, 0.30)",
+  ],
   dark: false,
 };
 
@@ -78,22 +82,56 @@ const dark: Palette = {
   info: "#9DB8EC",
   infoSoft: "rgba(157, 184, 236, 0.12)",
   shadow: "0px 10px 30px rgba(0, 0, 0, 0.35)",
-  blobs: ["rgba(241, 227, 198, 0.16)", "rgba(70, 105, 175, 0.45)", "rgba(214, 178, 120, 0.18)"],
+  blobs: [
+    "rgba(241, 227, 198, 0.16)",
+    "rgba(70, 105, 175, 0.45)",
+    "rgba(214, 178, 120, 0.18)",
+  ],
   dark: true,
 };
 
-export const getPalette = (darkMode: boolean): Palette => (darkMode ? dark : light);
+export const getPalette = (darkMode: boolean): Palette =>
+  darkMode ? dark : light;
 
 // Warna chip status pesanan: latar lembut + teks tegas (kontras lebih baik)
 export const getStatusStyle = (status: OrderStatus, c: Palette) => {
-  if (status === "selesai") return { bg: c.successSoft, fg: c.success, icon: "checkmark-done" as const, label: "Selesai" };
-  if (status === "siap") return { bg: c.successSoft, fg: c.success, icon: "bag-check" as const, label: "Siap diambil" };
-  if (status === "dicetak") return { bg: c.infoSoft, fg: c.info, icon: "print" as const, label: "Dicetak" };
-  if (status === "dibatalkan") return { bg: c.dangerSoft, fg: c.danger, icon: "close-circle" as const, label: "Dibatalkan" };
-  return { bg: c.warningSoft, fg: c.warning, icon: "time" as const, label: "Menunggu" };
+  if (status === "selesai")
+    return {
+      bg: c.successSoft,
+      fg: c.success,
+      icon: "checkmark-done" as const,
+      label: "Selesai",
+    };
+  if (status === "siap")
+    return {
+      bg: c.successSoft,
+      fg: c.success,
+      icon: "bag-check" as const,
+      label: "Siap diambil",
+    };
+  if (status === "dicetak")
+    return {
+      bg: c.infoSoft,
+      fg: c.info,
+      icon: "print" as const,
+      label: "Dicetak",
+    };
+  if (status === "dibatalkan")
+    return {
+      bg: c.dangerSoft,
+      fg: c.danger,
+      icon: "close-circle" as const,
+      label: "Dibatalkan",
+    };
+  return {
+    bg: c.warningSoft,
+    fg: c.warning,
+    icon: "time" as const,
+    label: "Menunggu",
+  };
 };
 
-// "Muhammad Ega" -> "ME"
+// "Niken Nur Faizah" -> "NF"
 export const getInitials = (name: string): string =>
   name
     .split(/[\s@._-]+/)

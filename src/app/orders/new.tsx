@@ -120,7 +120,6 @@ export default function NewOrderPage() {
     // DocumentPickerCanceledResult -> canceled: true, assets: null
     // (di browser, batal kadang mengembalikan assets kosong, jadi dicek juga)
     if (result.canceled || result.assets.length === 0) return;
-
     // DocumentPickerSuccessResult -> assets berisi array DocumentPickerAsset
     const file = result.assets[0];
     attachFile({

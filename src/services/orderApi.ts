@@ -4,8 +4,8 @@
 //   - pelanggan : hanya pesanan miliknya
 //   - admin     : semua pesanan + boleh mengubah status
 // =====================================================================
+import type { AttachmentSource, Order, OrderStatus } from "../data/service";
 import { supabase } from "../lib/supabase";
-import type { Order, OrderStatus, AttachmentSource } from "../data/service";
 
 // Bentuk satu baris di tabel orders
 interface OrderRow {
@@ -28,10 +28,20 @@ interface OrderRow {
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
-export type NewOrderInput = Omit<Order, "id" | "code" | "status" | "createdAt" | "customerName" | "customerEmail">;
+export type NewOrderInput = Omit<
+  Order,
+  | "id"
+  | "code"
+  | "status"
+  | "createdAt"
+  | "customerName"
+  | "customerEmail"
+  | "userId"
+>;
 
 // uuid "3f9a2c1e-..." -> kode pendek "KP-3F9A2C" agar mudah disebut ke kasir
-export const toOrderCode = (id: string): string => "KP-" + id.replace(/-/g, "").slice(0, 6).toUpperCase();
+export const toOrderCode = (id: string): string =>
+  "KP-" + id.replace(/-/g, "").slice(0, 6).toUpperCase();
 
 // Baris database -> objek Order yang dipakai di layar
 const fromRow = (row: OrderRow): Order => ({
@@ -41,6 +51,7 @@ const fromRow = (row: OrderRow): Order => ({
   total: row.total,
   status: row.status,
   createdAt: row.created_at,
+  userId: row.user_id, // MODUL 6: pemilik pesanan (tujuan push notification)
   customerName: row.customer_name ?? undefined,
   customerEmail: row.customer_email ?? undefined,
   serviceName: row.service_name ?? undefined,
@@ -60,7 +71,10 @@ const fromRow = (row: OrderRow): Order => ({
 
 // SELECT: terbaru di atas
 export async function fetchOrders(): Promise<Order[]> {
-  const { data, error } = await supabase.from("orders").select("*").order("created_at", { ascending: false });
+  const { data, error } = await supabase
+    .from("orders")
+    .select("*")
+    .order("created_at", { ascending: false });
   if (error) throw error;
   return (data as OrderRow[]).map(fromRow);
 }
@@ -68,7 +82,7 @@ export async function fetchOrders(): Promise<Order[]> {
 // INSERT: simpan pesanan baru beserta nama & email pemesan
 export async function insertOrder(
   input: NewOrderInput,
-  customer: { id: string; name: string; email: string }
+  customer: { id: string; name: string; email: string },
 ): Promise<Order> {
   const { data, error } = await supabase
     .from("orders")
@@ -94,7 +108,10 @@ export async function insertOrder(
 }
 
 // UPDATE status: hanya berhasil untuk admin (dijaga policy "Admin ubah pesanan")
-export async function updateOrderStatus(id: string, status: OrderStatus): Promise<void> {
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus,
+): Promise<void> {
   const { data, error } = await supabase
     .from("orders")
     .update({ status, updated_at: new Date().toISOString() })
@@ -102,12 +119,17 @@ export async function updateOrderStatus(id: string, status: OrderStatus): Promis
     .select("id");
   if (error) throw error;
   // RLS menolak tanpa error -> 0 baris berubah
-  if (!data || data.length === 0) throw new Error("Hanya admin yang boleh mengubah status pesanan.");
+  if (!data || data.length === 0)
+    throw new Error("Hanya admin yang boleh mengubah status pesanan.");
 }
 
 // Cek apakah user ada di tabel admins (RLS hanya mengizinkan melihat baris sendiri)
 export async function checkIsAdmin(userId: string): Promise<boolean> {
-  const { data, error } = await supabase.from("admins").select("user_id").eq("user_id", userId).maybeSingle();
+  const { data, error } = await supabase
+    .from("admins")
+    .select("user_id")
+    .eq("user_id", userId)
+    .maybeSingle();
   if (error) return false; // tabel belum dibuat / gagal -> anggap pelanggan
   return data !== null;
 }
@@ -116,7 +138,11 @@ export async function checkIsAdmin(userId: string): Promise<boolean> {
 export function subscribeOrders(onChange: () => void): () => void {
   const channel = supabase
     .channel("orders-changes")
-    .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => onChange())
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "orders" },
+      () => onChange(),
+    )
     .subscribe();
   return () => {
     supabase.removeChannel(channel);
