@@ -2,6 +2,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { AuthProvider, useAuth } from "../constants/authcontext";
+import { NotificationProvider } from "../constants/notificationcontext";
 import { OrderProvider } from "../constants/ordercontext";
 import { getPalette } from "../constants/palette";
 import { ThemeProvider, useTheme } from "../constants/themecontext";
@@ -59,6 +60,8 @@ function RootNavigator() {
           options={{ title: "Buat Pesanan", presentation: "modal" }}
         />
         <Stack.Screen name="delivery" options={{ title: "Cek Pengantaran" }} />
+        {/* MODUL 6: Pusat Notifikasi */}
+        <Stack.Screen name="notifications" options={{ title: "Notifikasi" }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 
@@ -77,7 +80,10 @@ export default function RootLayout() {
     <AuthProvider>
       <ThemeProvider>
         <OrderProvider>
-          <RootNavigator />
+          {/* MODUL 6: token push + listener notifikasi + perutean saat diketuk */}
+          <NotificationProvider>
+            <RootNavigator />
+          </NotificationProvider>
         </OrderProvider>
       </ThemeProvider>
     </AuthProvider>

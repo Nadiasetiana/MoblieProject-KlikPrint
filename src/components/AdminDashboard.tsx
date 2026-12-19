@@ -98,6 +98,10 @@ export default function AdminDashboard() {
               </View>
               <Text style={[styles.heroEmail, { color: c.heroMuted }]} numberOfLines={1}>{user?.email}</Text>
             </View>
+            {/* MODUL 6: Pusat Notifikasi */}
+            <Pressable style={styles.iconButton} onPress={() => router.push("/notifications")} accessibilityLabel="Notifikasi">
+              <Ionicons name="notifications-outline" size={18} color="#FFFFFF" />
+            </Pressable>
             <Pressable style={styles.iconButton} onPress={() => router.push("/theme")} accessibilityLabel="Pengaturan tema">
               <Ionicons name={darkMode ? "moon" : "sunny"} size={18} color="#FFFFFF" />
             </Pressable>

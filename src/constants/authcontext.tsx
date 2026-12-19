@@ -1,5 +1,13 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import * as SecureStore from "expo-secure-store";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { Platform } from "react-native";
 import { supabase } from "../lib/supabase";
 
 // =====================================================================
@@ -43,11 +51,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Keluar: hapus sesi di server dan token di SecureStore
   const signOut = async () => {
+    // MODUL 6: lepas push token HP ini dari akun, supaya kabar pesanan
+    // akun lama tidak muncul lagi di HP ini setelah logout
+    if (Platform.OS !== "web") {
+      try {
+        const token = await SecureStore.getItemAsync("kp_push_token");
+        if (token) {
+          await supabase.rpc("unregister_push_token", { p_token: token });
+          await SecureStore.deleteItemAsync("kp_push_token");
+        }
+      } catch {
+        // gagal hapus token tidak boleh menghalangi logout
+      }
+    }
     await supabase.auth.signOut();
   };
 
   return (
-    <AuthContext.Provider value={{ session, user: session?.user ?? null, isLoading, signOut }}>
+    <AuthContext.Provider
+      value={{ session, user: session?.user ?? null, isLoading, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );
@@ -55,6 +78,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) { throw new Error("useAuth harus digunakan di dalam AuthProvider"); }
+  if (!context) {
+    throw new Error("useAuth harus digunakan di dalam AuthProvider");
+  }
   return context;
 }
