@@ -78,22 +78,6 @@ export const services: Service[] = [
   },
 ];
 
-export const orders: Order[] = [
-  {
-    id: "KP-0021",
-    title: "Laporan Praktikum.pdf",
-    total: 12500,
-    status: "dicetak",
-  },
-  {
-    id: "KP-0020",
-    title: "Poster Acara KKN",
-    total: 45000,
-    status: "menunggu",
-  },
-  { id: "KP-0019", title: "Foto Wisuda (4R)", total: 18000, status: "selesai" },
-];
-
 // ---------- CUSTOM FUNCTION ----------
 export const formatRupiah = (amount: number): string =>
   "Rp " + amount.toLocaleString("id-ID");
@@ -105,15 +89,6 @@ export const formatFileSize = (bytes?: number): string => {
   if (bytes < 1024 * 1024)
     return `${(bytes / 1024).toLocaleString("id-ID", { maximumFractionDigits: 1 })} KB`;
   return `${(bytes / (1024 * 1024)).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
-};
-
-// CONDITION: warna badge status
-export const getStatusColor = (status: OrderStatus): string => {
-  if (status === "selesai") return "#84ffaf";
-  else if (status === "siap") return "#c4f1d4";
-  else if (status === "dicetak") return "#95bbee";
-  else if (status === "dibatalkan") return "#fecaca";
-  else return "#faf3d9";
 };
 
 // ADMIN: langkah berikutnya untuk setiap status (null = tidak ada aksi lagi)

@@ -138,16 +138,13 @@ export default function Index() {
                 color="#FFFFFF"
               />
             </Pressable>
+            {/* MODUL 6: Pengaturan (akun, notifikasi, tema) */}
             <Pressable
               style={styles.iconButton}
-              onPress={() => router.push("/theme")}
-              accessibilityLabel="Pengaturan tema"
+              onPress={() => router.push("/settings")}
+              accessibilityLabel="Pengaturan"
             >
-              <Ionicons
-                name={darkMode ? "moon" : "sunny"}
-                size={18}
-                color="#FFFFFF"
-              />
+              <Ionicons name="settings-outline" size={18} color="#FFFFFF" />
             </Pressable>
             <Pressable
               style={styles.iconButton}

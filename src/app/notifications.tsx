@@ -7,16 +7,16 @@
 // =====================================================================
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
+import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Platform,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    View,
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { GlassBackground, GlassFill } from "../components/Glass";
 import { useNotifications } from "../constants/notificationcontext";
@@ -24,19 +24,18 @@ import { useOrders } from "../constants/ordercontext";
 import { getPalette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
 import {
-    cancelDailyReminder,
-    cancelOrderReminder,
-    getActiveOrderReminders,
-    getDailyReminderId,
-    getScheduledCount,
-    notificationsSupported,
-    scheduleDailyReminder,
-    scheduleTestNotification,
-    sendExpoPush,
-    type NotificationData,
+  cancelOrderReminder,
+  getActiveOrderReminders,
+  getScheduledCount,
+  isDailyReminderScheduled,
+  notificationsSupported,
+  scheduleTestNotification,
+  sendExpoPush,
+  type NotificationData,
 } from "../services/notifications";
 
 export default function NotificationsPage() {
+  const router = useRouter();
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
   const { orders } = useOrders();
@@ -64,7 +63,7 @@ export default function NotificationsPage() {
   // Baca ulang jadwal notifikasi yang aktif
   const reload = useCallback(async () => {
     if (!notificationsSupported) return;
-    setDailyOn(!!(await getDailyReminderId()));
+    setDailyOn(await isDailyReminderScheduled());
     setReminderIds(await getActiveOrderReminders());
     setScheduledCount(await getScheduledCount());
   }, []);
@@ -128,18 +127,6 @@ export default function NotificationsPage() {
       return id
         ? "Notifikasi muncul 5 detik lagi. Coba keluar dari aplikasi lalu ketuk banner-nya."
         : "Izin notifikasi belum diberikan.";
-    });
-
-  const toggleDaily = (value: boolean) =>
-    run("daily", async () => {
-      if (value) {
-        const id = await scheduleDailyReminder(9, 0);
-        return id
-          ? "Pengingat harian aktif setiap pukul 09.00."
-          : "Izin notifikasi belum diberikan.";
-      }
-      await cancelDailyReminder();
-      return "Pengingat harian dimatikan.";
     });
 
   const cancelReminder = (orderId: string) =>
@@ -365,28 +352,28 @@ export default function NotificationsPage() {
             />
           </View>
 
-          <View style={[styles.switchRow, { borderColor: c.border }]}>
+          {/* Pengingat harian kini diatur (jam & on/off) di layar Pengaturan */}
+          <Pressable
+            style={[styles.switchRow, { borderColor: c.border }]}
+            onPress={() => router.push("/settings")}
+          >
             <View style={{ flex: 1 }}>
               <Text style={[styles.label, { color: c.text }]}>
-                Pengingat harian 09.00
+                Pengingat harian: {dailyOn ? "aktif" : "mati"}
               </Text>
               <Text style={[styles.muted, { color: c.muted }]}>
-                Trigger DAILY, berulang setiap hari
+                Atur jam & nyalakan di Pengaturan (trigger DAILY)
               </Text>
             </View>
-            <Switch
-              value={dailyOn}
-              onValueChange={toggleDaily}
-              disabled={busy !== null}
-            />
-          </View>
+            <Ionicons name="chevron-forward" size={18} color={c.muted} />
+          </Pressable>
 
           <Text style={[styles.label, { color: c.text, marginTop: 12 }]}>
             Pengingat pesanan aktif
           </Text>
           <Text style={[styles.muted, { color: c.muted }]}>
-            Dijadwalkan 30 menit setelah pesanan dibuat, otomatis dibatalkan
-            saat toko memproses pesanan.
+            Dijadwalkan setelah pesanan dibuat (lama menunggu diatur di
+            Pengaturan), otomatis dibatalkan saat toko memproses pesanan.
           </Text>
           {reminderIds.length === 0 ? (
             <Text style={[styles.muted, { color: c.muted, marginTop: 6 }]}>
