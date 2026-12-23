@@ -35,6 +35,8 @@ import {
 } from "../../services/notifications";
 // FITUR STORAGE: buka / unduh file cetak dari Supabase Storage
 import { getOrderFileUrl } from "../../services/storageApi";
+// FITUR QR AMBIL: QR yang ditunjukkan pelanggan ke kasir
+import PickupQR from "../../components/PickupQR";
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -262,9 +264,22 @@ export default function OrderDetailPage() {
           <View style={[styles.notice, { backgroundColor: c.successSoft }]}>
             <Ionicons name="bag-check" size={22} color={c.success} />
             <Text style={[styles.noticeText, { color: c.success }]}>
-              Pesananmu siap diambil di Toko KlikPrint. Tunjukkan kode{" "}
-              {order.code} ke kasir.
+              Pesananmu siap diambil di Toko KlikPrint. Tunjukkan QR di bawah ke
+              kasir.
             </Text>
+          </View>
+        ) : null}
+
+        {/* ---------- FITUR QR AMBIL: QR untuk dipindai admin ---------- */}
+        {!isAdmin && order.status === "siap" ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <Text
+              style={[styles.cardTitle, { color: c.text, textAlign: "center" }]}
+            >
+              QR Ambil Pesanan
+            </Text>
+            <PickupQR orderId={order.id} code={order.code ?? order.id} c={c} />
           </View>
         ) : null}
 
