@@ -25,6 +25,7 @@ interface OrderRow {
   file_size: number | null;
   file_type: string | null;
   file_source: string | null;
+  file_path: string | null; // FITUR STORAGE: lokasi file di Supabase Storage
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
@@ -61,10 +62,11 @@ const fromRow = (row: OrderRow): Order => ({
   attachment: row.file_name
     ? {
         name: row.file_name,
-        uri: "", // file fisiknya ada di HP pelanggan, yang disimpan hanya datanya
+        uri: "", // file fisiknya diambil dari Storage lewat path di bawah
         size: row.file_size ?? undefined,
         mimeType: row.file_type ?? undefined,
         source: (row.file_source ?? "dokumen") as AttachmentSource,
+        path: row.file_path ?? undefined, // FITUR STORAGE
       }
     : undefined,
 });
@@ -100,6 +102,7 @@ export async function insertOrder(
       file_size: input.attachment?.size ?? null,
       file_type: input.attachment?.mimeType ?? null,
       file_source: input.attachment?.source ?? null,
+      file_path: input.attachment?.path ?? null, // FITUR STORAGE
     })
     .select()
     .single();
