@@ -163,6 +163,15 @@ export default function AdminDashboard() {
               ? `${needAction} pesanan perlu diproses`
               : "Semua pesanan sudah beres 🎉"}
           </Text>
+          {/* FITUR QR AMBIL: pindai QR pelanggan saat mengambil pesanan */}
+          <Pressable
+            style={styles.scanButton}
+            onPress={() => router.push("/scan")}
+            accessibilityLabel="Scan QR ambil pesanan"
+          >
+            <Ionicons name="qr-code-outline" size={18} color="#14213D" />
+            <Text style={styles.scanText}>Scan QR Ambil</Text>
+          </Pressable>
         </View>
 
         {/* ---------- STATISTIK (bisa ditekan untuk filter) ---------- */}
@@ -313,6 +322,12 @@ export default function AdminDashboard() {
                     {order.serviceName ?? "Cetak"} · {order.sheets ?? 1} lembar
                     {order.attachment ? ` · ${order.attachment.name}` : ""}
                   </Text>
+                  {/* FITUR OPSI CETAK: opsi yang dipilih pelanggan */}
+                  {order.printOptions ? (
+                    <Text style={[styles.meta, { color: c.text }]}>
+                      {order.printOptions}
+                    </Text>
+                  ) : null}
 
                   <View style={styles.footer}>
                     <Text style={[styles.total, { color: c.text }]}>
@@ -425,6 +440,19 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   heroEmail: { fontSize: 12, marginTop: 2 },
+  // FITUR QR AMBIL: tombol Scan QR di hero
+  scanButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 8,
+    marginTop: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    backgroundColor: "#FFFFFF",
+  },
+  scanText: { color: "#14213D", fontWeight: "800", fontSize: 14 },
   iconButton: {
     width: 40,
     height: 40,
