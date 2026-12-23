@@ -26,7 +26,7 @@ export interface Service {
   readonly id: string;
   name: string;
   description: string;
-  price: number; // harga per lembar (data dummy)
+  price: number; // harga dasar per lembar (opsi cetak menambah harga, lihat printOptions.ts)
   type: ServiceType;
   icon: keyof typeof Ionicons.glyphMap;
   badge?: string; // opsional
@@ -40,6 +40,8 @@ export interface Order {
   status: OrderStatus;
   serviceName?: string; // opsional: diisi saat pesanan dibuat dari form
   sheets?: number; // opsional: jumlah lembar
+  printOptions?: string; // FITUR OPSI CETAK: ringkasan opsi, contoh "A4 · Berwarna · Jilid spiral"
+  unitPrice?: number; // FITUR OPSI CETAK: harga per lembar setelah opsi
   discount?: number; // opsional: potongan dari kode promo
   voucherCode?: string; // opsional: kode promo yang dipakai
   attachment?: Attachment; // MODUL 5: file yang akan dicetak
