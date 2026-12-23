@@ -1,10 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard"; // MODUL 5: akses clipboard sistem (library lain)
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser"; // FITUR STORAGE: pratinjau file di dalam aplikasi
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -31,6 +33,8 @@ import {
   notificationsSupported,
   schedulePickupReminder,
 } from "../../services/notifications";
+// FITUR STORAGE: buka / unduh file cetak dari Supabase Storage
+import { getOrderFileUrl } from "../../services/storageApi";
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -80,6 +84,40 @@ export default function OrderDetailPage() {
   const [pickupMinute, setPickupMinute] = useState(initial.getMinutes());
   const [pickupBusy, setPickupBusy] = useState(false);
   const [pickupMessage, setPickupMessage] = useState("");
+
+  // FITUR STORAGE: pratinjau & tombol buka/unduh file dari Supabase Storage
+  const [remotePreview, setRemotePreview] = useState<string | null>(null);
+  const [fileBusy, setFileBusy] = useState<"open" | "download" | null>(null);
+  const [fileMessage, setFileMessage] = useState("");
+  const filePath = order?.attachment?.path;
+  const isImage = !!order?.attachment?.mimeType?.startsWith("image/");
+
+  // Gambar yang tidak ada di HP ini (misal dilihat admin) diambil dari Storage
+  useEffect(() => {
+    setRemotePreview(null);
+    if (!filePath || !isImage || order?.attachment?.uri) return;
+    getOrderFileUrl(filePath)
+      .then(setRemotePreview)
+      .catch(() => setRemotePreview(null));
+  }, [filePath, isImage, order?.attachment?.uri]);
+
+  const openFile = async (download: boolean) => {
+    if (!filePath) return;
+    setFileBusy(download ? "download" : "open");
+    setFileMessage("");
+    try {
+      const url = await getOrderFileUrl(filePath, download);
+      if (download)
+        await Linking.openURL(url); // browser HP mengunduh file
+      else await WebBrowser.openBrowserAsync(url); // pratinjau di dalam aplikasi
+    } catch (err) {
+      setFileMessage(
+        err instanceof Error ? err.message : "File tidak bisa dibuka.",
+      );
+    } finally {
+      setFileBusy(null);
+    }
+  };
 
   // Baca jadwal pengingat ambil yang tersimpan di HP untuk pesanan ini
   useEffect(() => {
@@ -569,11 +607,12 @@ export default function OrderDetailPage() {
             <Text style={[styles.cardTitle, { color: c.text }]}>
               File yang dicetak
             </Text>
-            {/* Pratinjau hanya ada di HP pemesan (file aslinya tersimpan di HP itu) */}
-            {order.attachment.uri &&
-            order.attachment.mimeType?.startsWith("image/") ? (
+            {/* Pratinjau: dari HP pemesan, atau dari Supabase Storage untuk admin */}
+            {isImage && (order.attachment.uri || remotePreview) ? (
               <Image
-                source={{ uri: order.attachment.uri }}
+                source={{
+                  uri: order.attachment.uri || remotePreview || undefined,
+                }}
                 style={[styles.preview, { backgroundColor: c.surfaceAlt }]}
                 resizeMode="contain"
               />
@@ -608,6 +647,69 @@ export default function OrderDetailPage() {
                 {order.attachment.source}
               </Text>
             </View>
+
+            {/* FITUR STORAGE: file tersimpan di server -> bisa dibuka admin & pelanggan */}
+            {filePath ? (
+              <View style={styles.fileActions}>
+                <Pressable
+                  style={[styles.fileButton, { backgroundColor: c.primary }]}
+                  onPress={() => openFile(false)}
+                  disabled={fileBusy !== null}
+                >
+                  {fileBusy === "open" ? (
+                    <ActivityIndicator color={c.onPrimary} />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="eye-outline"
+                        size={17}
+                        color={c.onPrimary}
+                      />
+                      <Text
+                        style={[styles.fileButtonText, { color: c.onPrimary }]}
+                      >
+                        Buka File
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+                <Pressable
+                  style={[
+                    styles.fileButton,
+                    { backgroundColor: c.primarySoft },
+                  ]}
+                  onPress={() => openFile(true)}
+                  disabled={fileBusy !== null}
+                >
+                  {fileBusy === "download" ? (
+                    <ActivityIndicator color={c.primary} />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="download-outline"
+                        size={17}
+                        color={c.primary}
+                      />
+                      <Text
+                        style={[styles.fileButtonText, { color: c.primary }]}
+                      >
+                        Unduh
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+            ) : (
+              <Text style={[styles.subtitle, { color: c.muted, marginTop: 8 }]}>
+                File belum tersimpan di server (pesanan dibuat sebelum fitur
+                unggah file ada).
+              </Text>
+            )}
+            {fileMessage ? (
+              <Text style={[styles.errorText, { color: c.danger }]}>
+                {fileMessage}
+              </Text>
+            ) : null}
           </View>
         ) : null}
 
@@ -745,4 +847,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   dayText: { fontSize: 13, fontWeight: "700" },
+  fileActions: { flexDirection: "row", gap: 10, marginTop: 12 },
+  fileButton: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 6,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    borderRadius: 14,
+  },
+  fileButtonText: { fontWeight: "800", fontSize: 14 },
 });
