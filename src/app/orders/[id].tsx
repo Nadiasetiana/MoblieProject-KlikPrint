@@ -571,6 +571,27 @@ export default function OrderDetailPage() {
               </Text>
             </View>
           ) : null}
+          {/* FITUR OPSI CETAK: opsi yang dipilih pelanggan (penting untuk admin saat mencetak) */}
+          {order.printOptions ? (
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Opsi cetak
+              </Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {order.printOptions}
+              </Text>
+            </View>
+          ) : null}
+          {order.unitPrice ? (
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Harga per lembar
+              </Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {formatRupiah(order.unitPrice)}
+              </Text>
+            </View>
+          ) : null}
           {order.discount ? (
             <>
               <View style={styles.row}>
