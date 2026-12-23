@@ -19,6 +19,7 @@ export interface Attachment {
   size?: number; // ukuran dalam byte (kamera tidak memberi ukuran)
   mimeType?: string; // jenis file, contoh "application/pdf" atau "image/jpeg"
   source: AttachmentSource;
+  path?: string; // FITUR STORAGE: lokasi file di Supabase Storage (bucket "order-files")
 }
 
 export interface Service {

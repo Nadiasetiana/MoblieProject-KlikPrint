@@ -25,6 +25,8 @@ import {
   scheduleOrderReminder,
 } from "../services/notifications";
 import { touchStoredPushToken } from "../services/pushApi";
+// FITUR STORAGE: file cetak diunggah ke Supabase Storage supaya admin bisa membukanya
+import { uploadOrderFile } from "../services/storageApi";
 
 // Data yang dibagikan ke semua layar (Home, Detail, Buat Pesanan)
 type OrderContextType = {
@@ -94,7 +96,14 @@ export function OrderProvider({ children }: { children: ReactNode }) {
 
   const addOrder = async (data: NewOrderInput) => {
     if (!user) throw new Error("Silakan masuk dulu.");
-    const created = await insertOrder(data, {
+    // FITUR STORAGE 1. Unggah file dulu, lokasinya (path) ikut disimpan di baris pesanan
+    let input = data;
+    if (data.attachment?.uri) {
+      const path = await uploadOrderFile(user.id, data.attachment);
+      input = { ...data, attachment: { ...data.attachment, path } };
+    }
+    // 2. Simpan pesanan ke tabel orders
+    const created = await insertOrder(input, {
       id: user.id,
       name: user.user_metadata?.full_name ?? user.email ?? "Pelanggan",
       email: user.email ?? "",
