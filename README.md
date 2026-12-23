@@ -6,8 +6,8 @@ Proyek kelompok **Praktikum Pemrograman Mobile**, Universitas Muhammadiyah Malan
 
 | Anggota          |
 | ---------------- |
-| Nadia Setiana    |
 | Niken Nur Faizah |
+| Nadia Setiana    |
 
 ---
 
