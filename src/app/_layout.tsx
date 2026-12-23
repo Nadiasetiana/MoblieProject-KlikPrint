@@ -63,6 +63,8 @@ function RootNavigator() {
         {/* MODUL 6: Pusat Notifikasi & Pengaturan */}
         <Stack.Screen name="notifications" options={{ title: "Notifikasi" }} />
         <Stack.Screen name="settings" options={{ title: "Pengaturan" }} />
+        {/* FITUR QR AMBIL: admin memindai QR pelanggan */}
+        <Stack.Screen name="scan" options={{ title: "Scan QR Ambil" }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 
