@@ -1,13 +1,57 @@
-import { useState } from "react";
-import { View, Text, Pressable, StyleSheet, Image, ScrollView, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard"; // MODUL 5: akses clipboard sistem (library lain)
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useTheme } from "../../constants/themecontext";
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
+import { GlassBackground, GlassFill } from "../../components/Glass";
 import { useOrders } from "../../constants/ordercontext";
 import { getPalette, getStatusStyle } from "../../constants/palette";
-import { GlassBackground, GlassFill } from "../../components/Glass";
-import { formatRupiah, formatFileSize, getNextStatus, formatOrderTime, type OrderStatus } from "../../data/service";
+import { useTheme } from "../../constants/themecontext";
+import {
+  formatFileSize,
+  formatOrderTime,
+  formatRupiah,
+  getNextStatus,
+  type OrderStatus,
+} from "../../data/service";
+// MODUL 6: pengingat ambil pesanan (notifikasi lokal terjadwal, waktunya dipilih pelanggan)
+import TimeStepper from "../../components/TimeStepper";
+import {
+  cancelPickupReminder,
+  getPickupReminder,
+  notificationsSupported,
+  schedulePickupReminder,
+} from "../../services/notifications";
+
+// Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
+const defaultPickupTime = () => {
+  const d = new Date(Date.now() + 60 * 60 * 1000);
+  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+  return d;
+};
+
+// "Hari ini, 16.00" / "Besok, 08.30" / "Sen, 29 Des, 10.00"
+const formatPickup = (d: Date) => {
+  const today = new Date();
+  const tomorrow = new Date();
+  tomorrow.setDate(today.getDate() + 1);
+  const time = d.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  if (d.toDateString() === today.toDateString()) return `Hari ini, ${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `Besok, ${time}`;
+  return `${d.toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short" })}, ${time}`;
+};
 
 // Urutan proses pesanan untuk pelacak status
 const STEPS: { key: OrderStatus; label: string }[] = [
@@ -28,6 +72,87 @@ export default function OrderDetailPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
 
+  // MODUL 6: pengingat ambil pesanan
+  const [pickupAt, setPickupAt] = useState<Date | null>(null); // jadwal yang sedang aktif
+  const initial = defaultPickupTime();
+  const [pickupDay, setPickupDay] = useState(0); // 0 = hari ini, 1 = besok, 2 = lusa
+  const [pickupHour, setPickupHour] = useState(initial.getHours());
+  const [pickupMinute, setPickupMinute] = useState(initial.getMinutes());
+  const [pickupBusy, setPickupBusy] = useState(false);
+  const [pickupMessage, setPickupMessage] = useState("");
+
+  // Baca jadwal pengingat ambil yang tersimpan di HP untuk pesanan ini
+  useEffect(() => {
+    if (!id || !notificationsSupported) return;
+    getPickupReminder(id).then((at) => {
+      setPickupAt(at);
+      if (at) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const day = new Date(at);
+        day.setHours(0, 0, 0, 0);
+        setPickupDay(
+          Math.max(0, Math.round((day.getTime() - today.getTime()) / 86400000)),
+        );
+        setPickupHour(at.getHours());
+        setPickupMinute(at.getMinutes());
+      }
+    });
+  }, [id, order?.status]);
+
+  const chosenPickupDate = (
+    day = pickupDay,
+    hour = pickupHour,
+    minute = pickupMinute,
+  ) => {
+    const d = new Date();
+    d.setDate(d.getDate() + day);
+    d.setHours(hour, minute, 0, 0);
+    return d;
+  };
+
+  // Jadwalkan (atau jadwalkan ulang) pengingat ambil dengan identifier tetap
+  const savePickup = async (at: Date) => {
+    if (!order) return;
+    setPickupBusy(true);
+    setPickupMessage("");
+    try {
+      const notifId = await schedulePickupReminder(
+        order.id,
+        order.code ?? "Pesanan",
+        at,
+      );
+      if (notifId) {
+        setPickupAt(at);
+        setPickupMessage(`Kamu akan diingatkan ${formatPickup(at)}.`);
+      } else {
+        setPickupMessage("Izin notifikasi belum diberikan.");
+      }
+    } catch (err) {
+      setPickupMessage(
+        err instanceof Error ? err.message : "Gagal menyimpan pengingat.",
+      );
+    } finally {
+      setPickupBusy(false);
+    }
+  };
+
+  const togglePickup = async (enabled: boolean) => {
+    if (!order) return;
+    if (enabled) return savePickup(chosenPickupDate());
+    await cancelPickupReminder(order.id);
+    setPickupAt(null);
+    setPickupMessage("Pengingat ambil dimatikan.");
+  };
+
+  // Hari / jam diubah saat pengingat aktif -> langsung dijadwalkan ulang
+  const changePickup = (day: number, hour: number, minute: number) => {
+    setPickupDay(day);
+    setPickupHour(hour);
+    setPickupMinute(minute);
+    if (pickupAt) savePickup(chosenPickupDate(day, hour, minute));
+  };
+
   // MODUL 5: salin kode pesanan ke clipboard HP, misalnya untuk dikirim ke admin lewat WhatsApp
   const copyOrderId = async () => {
     if (!order) return;
@@ -44,7 +169,9 @@ export default function OrderDetailPage() {
     try {
       await setStatus(order.id, status);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Gagal mengubah status.");
+      setActionError(
+        err instanceof Error ? err.message : "Gagal mengubah status.",
+      );
     } finally {
       setBusy(false);
     }
@@ -67,7 +194,9 @@ export default function OrderDetailPage() {
         ) : (
           <>
             <Ionicons name="search" size={44} color={c.muted} />
-            <Text style={[styles.emptyTitle, { color: c.text }]}>Pesanan tidak ditemukan</Text>
+            <Text style={[styles.emptyTitle, { color: c.text }]}>
+              Pesanan tidak ditemukan
+            </Text>
             <Pressable onPress={() => router.back()}>
               <Text style={[styles.link, { color: c.primary }]}>Kembali</Text>
             </Pressable>
@@ -95,7 +224,8 @@ export default function OrderDetailPage() {
           <View style={[styles.notice, { backgroundColor: c.successSoft }]}>
             <Ionicons name="bag-check" size={22} color={c.success} />
             <Text style={[styles.noticeText, { color: c.success }]}>
-              Pesananmu siap diambil di Toko KlikPrint. Tunjukkan kode {order.code} ke kasir.
+              Pesananmu siap diambil di Toko KlikPrint. Tunjukkan kode{" "}
+              {order.code} ke kasir.
             </Text>
           </View>
         ) : null}
@@ -108,12 +238,28 @@ export default function OrderDetailPage() {
               <Ionicons name={status.icon} size={26} color={status.fg} />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>{order.title}</Text>
+              <Text style={[styles.title, { color: c.text }]} numberOfLines={2}>
+                {order.title}
+              </Text>
               <View style={styles.idRow}>
-                <Text style={[styles.subtitle, { color: c.muted }]}>ID Pesanan: {order.code}</Text>
-                <Pressable style={[styles.copyButton, { backgroundColor: c.primarySoft }]} onPress={copyOrderId}>
-                  <Ionicons name={copied ? "checkmark" : "copy-outline"} size={13} color={c.primary} />
-                  <Text style={[styles.copyText, { color: c.primary }]}>{copied ? "Tersalin" : "Salin"}</Text>
+                <Text style={[styles.subtitle, { color: c.muted }]}>
+                  ID Pesanan: {order.code}
+                </Text>
+                <Pressable
+                  style={[
+                    styles.copyButton,
+                    { backgroundColor: c.primarySoft },
+                  ]}
+                  onPress={copyOrderId}
+                >
+                  <Ionicons
+                    name={copied ? "checkmark" : "copy-outline"}
+                    size={13}
+                    color={c.primary}
+                  />
+                  <Text style={[styles.copyText, { color: c.primary }]}>
+                    {copied ? "Tersalin" : "Salin"}
+                  </Text>
                 </Pressable>
               </View>
             </View>
@@ -121,9 +267,20 @@ export default function OrderDetailPage() {
 
           {/* Pelacak status: menunggu -> dicetak -> siap -> selesai */}
           {order.status === "dibatalkan" ? (
-            <View style={[styles.notice, { backgroundColor: c.dangerSoft, marginTop: 16, marginBottom: 0 }]}>
+            <View
+              style={[
+                styles.notice,
+                {
+                  backgroundColor: c.dangerSoft,
+                  marginTop: 16,
+                  marginBottom: 0,
+                },
+              ]}
+            >
               <Ionicons name="close-circle" size={20} color={c.danger} />
-              <Text style={[styles.noticeText, { color: c.danger }]}>Pesanan ini dibatalkan.</Text>
+              <Text style={[styles.noticeText, { color: c.danger }]}>
+                Pesanan ini dibatalkan.
+              </Text>
             </View>
           ) : (
             <View style={styles.tracker}>
@@ -132,25 +289,151 @@ export default function OrderDetailPage() {
                 return (
                   <View key={step.key} style={styles.trackItem}>
                     <View style={styles.trackLineRow}>
-                      <View style={[styles.trackLine, { backgroundColor: index === 0 ? "transparent" : done ? c.primary : c.border }]} />
-                      <View style={[styles.trackDot, { backgroundColor: done ? c.primary : c.surfaceAlt, borderColor: done ? c.primary : c.border }]}>
-                        {done ? <Ionicons name="checkmark" size={12} color={c.onPrimary} /> : null}
+                      <View
+                        style={[
+                          styles.trackLine,
+                          {
+                            backgroundColor:
+                              index === 0
+                                ? "transparent"
+                                : done
+                                  ? c.primary
+                                  : c.border,
+                          },
+                        ]}
+                      />
+                      <View
+                        style={[
+                          styles.trackDot,
+                          {
+                            backgroundColor: done ? c.primary : c.surfaceAlt,
+                            borderColor: done ? c.primary : c.border,
+                          },
+                        ]}
+                      >
+                        {done ? (
+                          <Ionicons
+                            name="checkmark"
+                            size={12}
+                            color={c.onPrimary}
+                          />
+                        ) : null}
                       </View>
                       <View
                         style={[
                           styles.trackLine,
-                          { backgroundColor: index === STEPS.length - 1 ? "transparent" : index < currentStep ? c.primary : c.border },
+                          {
+                            backgroundColor:
+                              index === STEPS.length - 1
+                                ? "transparent"
+                                : index < currentStep
+                                  ? c.primary
+                                  : c.border,
+                          },
                         ]}
                       />
                     </View>
-                    <Text style={[styles.trackLabel, { color: done ? c.text : c.muted }]}>{step.label}</Text>
+                    <Text
+                      style={[
+                        styles.trackLabel,
+                        { color: done ? c.text : c.muted },
+                      ]}
+                    >
+                      {step.label}
+                    </Text>
                   </View>
                 );
               })}
             </View>
           )}
-          <Text style={[styles.statusChip, { backgroundColor: status.bg, color: status.fg }]}> Status: {status.label} </Text>
+          <Text
+            style={[
+              styles.statusChip,
+              { backgroundColor: status.bg, color: status.fg },
+            ]}
+          >
+            {" "}
+            Status: {status.label}{" "}
+          </Text>
         </View>
+
+        {/* ---------- MODUL 6: PELANGGAN atur sendiri kapan mau ambil cetakan ---------- */}
+        {!isAdmin &&
+        notificationsSupported &&
+        order.status !== "selesai" &&
+        order.status !== "dibatalkan" ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <View style={styles.reminderHead}>
+              <Ionicons name="alarm-outline" size={20} color={c.primary} />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={[styles.cardTitle, { color: c.text, marginBottom: 0 }]}
+                >
+                  Ingatkan saya ambil pesanan
+                </Text>
+                <Text style={[styles.subtitle, { color: c.muted }]}>
+                  {pickupAt
+                    ? `Aktif · ${formatPickup(pickupAt)}`
+                    : "Pilih hari & jam, lalu nyalakan"}
+                </Text>
+              </View>
+              {pickupBusy ? (
+                <ActivityIndicator color={c.primary} />
+              ) : (
+                <Switch value={!!pickupAt} onValueChange={togglePickup} />
+              )}
+            </View>
+
+            <View style={styles.dayRow}>
+              {["Hari ini", "Besok", "Lusa"].map((label, index) => {
+                const active = pickupDay === index;
+                return (
+                  <Pressable
+                    key={label}
+                    onPress={() =>
+                      changePickup(index, pickupHour, pickupMinute)
+                    }
+                    style={[
+                      styles.dayChip,
+                      {
+                        backgroundColor: active ? c.primary : c.surfaceAlt,
+                        borderColor: active ? c.primary : c.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.dayText,
+                        { color: active ? c.onPrimary : c.text },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <TimeStepper
+              hour={pickupHour}
+              minute={pickupMinute}
+              onChange={(h, m) => changePickup(pickupDay, h, m)}
+              c={c}
+              minuteStep={15}
+              disabled={pickupBusy}
+            />
+            {pickupMessage ? (
+              <Text
+                style={[
+                  styles.subtitle,
+                  { color: c.info, marginTop: 10, textAlign: "center" },
+                ]}
+              >
+                {pickupMessage}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         {/* ---------- ADMIN: pemesan + aksi ---------- */}
         {isAdmin ? (
@@ -159,21 +442,43 @@ export default function OrderDetailPage() {
             <Text style={[styles.cardTitle, { color: c.text }]}>Pemesan</Text>
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Nama</Text>
-              <Text style={[styles.rowValue, { color: c.text }]} numberOfLines={1}>{order.customerName ?? "-"}</Text>
+              <Text
+                style={[styles.rowValue, { color: c.text }]}
+                numberOfLines={1}
+              >
+                {order.customerName ?? "-"}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Email</Text>
-              <Text style={[styles.rowValue, { color: c.text }]} numberOfLines={1}>{order.customerEmail ?? "-"}</Text>
+              <Text
+                style={[styles.rowValue, { color: c.text }]}
+                numberOfLines={1}
+              >
+                {order.customerEmail ?? "-"}
+              </Text>
             </View>
             <View style={styles.row}>
-              <Text style={[styles.rowLabel, { color: c.muted }]}>Waktu pesan</Text>
-              <Text style={[styles.rowValue, { color: c.text }]}>{formatOrderTime(order.createdAt)}</Text>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Waktu pesan
+              </Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {formatOrderTime(order.createdAt)}
+              </Text>
             </View>
 
-            {actionError ? <Text style={[styles.errorText, { color: c.danger }]}>{actionError}</Text> : null}
+            {actionError ? (
+              <Text style={[styles.errorText, { color: c.danger }]}>
+                {actionError}
+              </Text>
+            ) : null}
             {next ? (
               <Pressable
-                style={[styles.button, { backgroundColor: c.primary, marginTop: 12 }, busy && { opacity: 0.6 }]}
+                style={[
+                  styles.button,
+                  { backgroundColor: c.primary, marginTop: 12 },
+                  busy && { opacity: 0.6 },
+                ]}
                 onPress={() => changeStatus(next.next)}
                 disabled={busy}
               >
@@ -181,21 +486,36 @@ export default function OrderDetailPage() {
                   <ActivityIndicator color={c.onPrimary} />
                 ) : (
                   <>
-                    <Ionicons name="arrow-forward-circle" size={18} color={c.onPrimary} />
-                    <Text style={[styles.buttonText, { color: c.onPrimary }]}>{next.label}</Text>
+                    <Ionicons
+                      name="arrow-forward-circle"
+                      size={18}
+                      color={c.onPrimary}
+                    />
+                    <Text style={[styles.buttonText, { color: c.onPrimary }]}>
+                      {next.label}
+                    </Text>
                   </>
                 )}
               </Pressable>
             ) : (
-              <Text style={[styles.subtitle, { color: c.muted, marginTop: 10 }]}>Tidak ada aksi lagi untuk pesanan ini.</Text>
+              <Text
+                style={[styles.subtitle, { color: c.muted, marginTop: 10 }]}
+              >
+                Tidak ada aksi lagi untuk pesanan ini.
+              </Text>
             )}
             {canCancel ? (
               <Pressable
-                style={[styles.button, { backgroundColor: c.dangerSoft, marginTop: 8 }]}
+                style={[
+                  styles.button,
+                  { backgroundColor: c.dangerSoft, marginTop: 8 },
+                ]}
                 onPress={() => changeStatus("dibatalkan")}
                 disabled={busy}
               >
-                <Text style={[styles.buttonText, { color: c.danger }]}>Batalkan Pesanan</Text>
+                <Text style={[styles.buttonText, { color: c.danger }]}>
+                  Batalkan Pesanan
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -208,25 +528,37 @@ export default function OrderDetailPage() {
           {order.serviceName ? (
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Layanan</Text>
-              <Text style={[styles.rowValue, { color: c.text }]}>{order.serviceName} · {order.sheets} lembar</Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {order.serviceName} · {order.sheets} lembar
+              </Text>
             </View>
           ) : null}
           {order.discount ? (
             <>
               <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.muted }]}>Subtotal</Text>
-                <Text style={[styles.rowValue, { color: c.text }]}>{formatRupiah(subtotal)}</Text>
+                <Text style={[styles.rowLabel, { color: c.muted }]}>
+                  Subtotal
+                </Text>
+                <Text style={[styles.rowValue, { color: c.text }]}>
+                  {formatRupiah(subtotal)}
+                </Text>
               </View>
               <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.muted }]}>Promo {order.voucherCode}</Text>
-                <Text style={[styles.rowValue, { color: c.danger }]}>-{formatRupiah(order.discount)}</Text>
+                <Text style={[styles.rowLabel, { color: c.muted }]}>
+                  Promo {order.voucherCode}
+                </Text>
+                <Text style={[styles.rowValue, { color: c.danger }]}>
+                  -{formatRupiah(order.discount)}
+                </Text>
               </View>
             </>
           ) : null}
           <View style={[styles.dashed, { borderColor: c.border }]} />
           <View style={styles.row}>
             <Text style={[styles.totalLabel, { color: c.text }]}>Total</Text>
-            <Text style={[styles.total, { color: c.primary }]}>{formatRupiah(order.total)}</Text>
+            <Text style={[styles.total, { color: c.primary }]}>
+              {formatRupiah(order.total)}
+            </Text>
           </View>
         </View>
 
@@ -234,36 +566,64 @@ export default function OrderDetailPage() {
         {order.attachment ? (
           <View style={[styles.card, card]}>
             <GlassFill />
-            <Text style={[styles.cardTitle, { color: c.text }]}>File yang dicetak</Text>
+            <Text style={[styles.cardTitle, { color: c.text }]}>
+              File yang dicetak
+            </Text>
             {/* Pratinjau hanya ada di HP pemesan (file aslinya tersimpan di HP itu) */}
-            {order.attachment.uri && order.attachment.mimeType?.startsWith("image/") ? (
-              <Image source={{ uri: order.attachment.uri }} style={[styles.preview, { backgroundColor: c.surfaceAlt }]} resizeMode="contain" />
+            {order.attachment.uri &&
+            order.attachment.mimeType?.startsWith("image/") ? (
+              <Image
+                source={{ uri: order.attachment.uri }}
+                style={[styles.preview, { backgroundColor: c.surfaceAlt }]}
+                resizeMode="contain"
+              />
             ) : null}
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Nama</Text>
-              <Text style={[styles.rowValue, { color: c.text }]} numberOfLines={1}>{order.attachment.name}</Text>
+              <Text
+                style={[styles.rowValue, { color: c.text }]}
+                numberOfLines={1}
+              >
+                {order.attachment.name}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Ukuran</Text>
-              <Text style={[styles.rowValue, { color: c.text }]}>{formatFileSize(order.attachment.size)}</Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {formatFileSize(order.attachment.size)}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Tipe</Text>
-              <Text style={[styles.rowValue, { color: c.text }]} numberOfLines={1}>{order.attachment.mimeType ?? "-"}</Text>
+              <Text
+                style={[styles.rowValue, { color: c.text }]}
+                numberOfLines={1}
+              >
+                {order.attachment.mimeType ?? "-"}
+              </Text>
             </View>
             <View style={styles.row}>
               <Text style={[styles.rowLabel, { color: c.muted }]}>Sumber</Text>
-              <Text style={[styles.rowValue, { color: c.text }]}>{order.attachment.source}</Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {order.attachment.source}
+              </Text>
             </View>
           </View>
         ) : null}
 
-        <Pressable style={[styles.button, { backgroundColor: c.primary }]} onPress={() => router.replace("/")}>
+        <Pressable
+          style={[styles.button, { backgroundColor: c.primary }]}
+          onPress={() => router.replace("/")}
+        >
           <Ionicons name="home" size={18} color={c.onPrimary} />
-          <Text style={[styles.buttonText, { color: c.onPrimary }]}>Kembali ke Home</Text>
+          <Text style={[styles.buttonText, { color: c.onPrimary }]}>
+            Kembali ke Home
+          </Text>
         </Pressable>
         <Pressable style={styles.secondaryButton} onPress={() => router.back()}>
-          <Text style={[styles.link, { color: c.primary }]}>Kembali ke Pesanan</Text>
+          <Text style={[styles.link, { color: c.primary }]}>
+            Kembali ke Pesanan
+          </Text>
         </Pressable>
       </ScrollView>
     </View>
@@ -272,23 +632,62 @@ export default function OrderDetailPage() {
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 16, paddingBottom: 32 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
+  empty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    padding: 24,
+  },
   emptyTitle: { fontSize: 18, fontWeight: "800" },
-  notice: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 16, marginBottom: 14 },
+  notice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 14,
+    borderRadius: 16,
+    marginBottom: 14,
+  },
   noticeText: { flex: 1, fontSize: 14, fontWeight: "700", lineHeight: 20 },
   card: { borderRadius: 20, padding: 16, marginBottom: 14 },
   statusTop: { flexDirection: "row", alignItems: "center" },
-  statusIcon: { width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  statusIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   title: { fontSize: 18, fontWeight: "800" },
-  idRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4, flexWrap: "wrap" },
+  idRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+    flexWrap: "wrap",
+  },
   subtitle: { fontSize: 13 },
-  copyButton: { flexDirection: "row", alignItems: "center", gap: 4, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
+  copyButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
   copyText: { fontSize: 12, fontWeight: "700" },
   tracker: { flexDirection: "row", marginTop: 20 },
   trackItem: { flex: 1, alignItems: "center" },
   trackLineRow: { flexDirection: "row", alignItems: "center", width: "100%" },
   trackLine: { flex: 1, height: 3, borderRadius: 2 },
-  trackDot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  trackDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   trackLabel: { fontSize: 12, fontWeight: "700", marginTop: 6 },
   statusChip: {
     alignSelf: "flex-start",
@@ -301,16 +700,49 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   cardTitle: { fontSize: 15, fontWeight: "800", marginBottom: 8 },
-  row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6, gap: 12 },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 6,
+    gap: 12,
+  },
   rowLabel: { fontSize: 14 },
-  rowValue: { fontSize: 14, fontWeight: "600", flexShrink: 1, textAlign: "right" },
+  rowValue: {
+    fontSize: 14,
+    fontWeight: "600",
+    flexShrink: 1,
+    textAlign: "right",
+  },
   dashed: { borderTopWidth: 1, borderStyle: "dashed", marginVertical: 8 },
   totalLabel: { fontSize: 15, fontWeight: "800" },
   total: { fontSize: 20, fontWeight: "800" },
   preview: { width: "100%", height: 180, borderRadius: 14, marginBottom: 8 },
   errorText: { fontSize: 13, marginTop: 8 },
-  button: { flexDirection: "row", gap: 8, padding: 15, borderRadius: 16, alignItems: "center", justifyContent: "center", marginTop: 4 },
+  button: {
+    flexDirection: "row",
+    gap: 8,
+    padding: 15,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
   buttonText: { fontWeight: "800", fontSize: 15 },
   secondaryButton: { padding: 14, alignItems: "center" },
   link: { fontWeight: "700" },
+  reminderHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  dayRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 14,
+    justifyContent: "center",
+  },
+  dayChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  dayText: { fontSize: 13, fontWeight: "700" },
 });

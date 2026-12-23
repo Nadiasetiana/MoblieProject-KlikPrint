@@ -60,8 +60,9 @@ function RootNavigator() {
           options={{ title: "Buat Pesanan", presentation: "modal" }}
         />
         <Stack.Screen name="delivery" options={{ title: "Cek Pengantaran" }} />
-        {/* MODUL 6: Pusat Notifikasi */}
+        {/* MODUL 6: Pusat Notifikasi & Pengaturan */}
         <Stack.Screen name="notifications" options={{ title: "Notifikasi" }} />
+        <Stack.Screen name="settings" options={{ title: "Pengaturan" }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 

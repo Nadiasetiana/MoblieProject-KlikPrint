@@ -45,4 +45,25 @@ $$;
 create or replace function public.unregister_push_token(p_token text)
 returns void
 language sql
-security
+security definer
+set search_path = public
+as $$
+  delete from public.push_tokens where token = p_token and user_id = auth.uid();
+$$;
+
+-- 4. Ambil token seorang pengguna: boleh untuk dirinya sendiri atau admin
+create or replace function public.get_push_tokens(p_user_id uuid)
+returns table (token text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select t.token from public.push_tokens t
+  where t.user_id = p_user_id
+    and (p_user_id = auth.uid() or public.is_admin());
+$$;
+
+grant execute on function public.register_push_token(text, text) to authenticated;
+grant execute on function public.unregister_push_token(text) to authenticated;
+grant execute on function public.get_push_tokens(uuid) to authenticated;

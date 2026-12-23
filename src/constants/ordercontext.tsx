@@ -17,13 +17,14 @@ import {
   type NewOrderInput,
 } from "../services/orderApi";
 import { useAuth } from "./authcontext";
-// MODUL 6: notifikasi lokal untuk pelanggan + push ke pelanggan saat admin ubah status
+// MODUL 6: notifikasi lokal untuk pelanggan (kabar status dikirim oleh server Supabase)
+import { loadPrefs } from "../services/notificationPrefs";
 import {
   cancelRemindersForProcessedOrders,
   notifyOrderCreated,
   scheduleOrderReminder,
 } from "../services/notifications";
-import { notifyCustomerStatus } from "../services/pushApi";
+import { touchStoredPushToken } from "../services/pushApi";
 
 // Data yang dibagikan ke semua layar (Home, Detail, Buat Pesanan)
 type OrderContextType = {
@@ -64,7 +65,7 @@ export function OrderProvider({ children }: { children: ReactNode }) {
     try {
       const data = await fetchOrders();
       setOrders(withLocalUri(data));
-      // MODUL 6 (Codelab 2): pesanan yang sudah diproses toko tidak perlu diingatkan lagi
+      // MODUL 6: pengingat pesanan yang sudah diproses / selesai tidak perlu muncul lagi
       cancelRemindersForProcessedOrders(data).catch(() => {});
     } catch {
       setError(
@@ -104,15 +105,18 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       withLocalUri([created])[0],
       ...previous.filter((o) => o.id !== created.id),
     ]);
-    // MODUL 6: notifikasi lokal instan + pengingat 30 menit (dibatalkan kalau toko sudah memproses)
-    notifyOrderCreated(
-      created.id,
-      created.code ?? "Pesanan",
-      created.title,
-    ).catch(() => {});
-    scheduleOrderReminder(created.id, created.code ?? "Pesanan").catch(
-      () => {},
-    );
+
+    // MODUL 6: notifikasi lokal sesuai Pengaturan + perbarui push token di Supabase
+    const code = created.code ?? "Pesanan";
+    loadPrefs()
+      .then(async (prefs) => {
+        if (prefs.orderCreated)
+          await notifyOrderCreated(created.id, code, created.title);
+        if (prefs.orderReminder)
+          await scheduleOrderReminder(created.id, code, prefs.reminderMinutes);
+        if (prefs.statusPush) await touchStoredPushToken(); // updated_at di push_tokens ikut berubah
+      })
+      .catch((err) => console.log("Notifikasi pesanan gagal:", err));
     return created.id;
   };
 
@@ -128,13 +132,9 @@ export function OrderProvider({ children }: { children: ReactNode }) {
       setOrders(before);
       throw err;
     }
-    // MODUL 6: kirim push notification ke HP pemesan (tidak menggagalkan perubahan status)
-    const order = before.find((o) => o.id === id);
-    if (order) {
-      notifyCustomerStatus(order, status).catch((err) =>
-        console.log("Push gagal:", err),
-      );
-    }
+    // MODUL 6: push ke HP pemesan dikirim otomatis oleh SERVER Supabase
+    // (trigger "orders_push_notify" di supabase-push-server.sql), jadi tetap sampai
+    // walaupun aplikasi pelanggan ditutup dan walaupun admin memakai versi web.
   };
 
   return (

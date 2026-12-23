@@ -1,6 +1,7 @@
 // =====================================================================
 // MODUL 6: PENERIMA NOTIFIKASI & PERUTEAN DALAM APLIKASI
 // - Setelah login: daftarkan ExponentPushToken HP ini ke Supabase
+//   (kecuali "Kabar status pesanan" dimatikan di Pengaturan)
 // - Foreground  : addNotificationReceivedListener (simpan + refresh pesanan)
 // - Background  : addNotificationResponseReceivedListener (notifikasi diketuk)
 // - Cold start  : getLastNotificationResponseAsync (aplikasi dibuka dari notifikasi)
@@ -8,26 +9,25 @@
 // =====================================================================
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
-import * as SecureStore from "expo-secure-store";
 import {
-    createContext,
-    useCallback,
-    useContext,
-    useEffect,
-    useRef,
-    useState,
-    type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
 } from "react";
+import { AppState } from "react-native";
+import { loadPrefs, savePrefs } from "../services/notificationPrefs";
 import {
-    notificationsSupported,
-    registerForPushNotificationsAsync,
-    type NotificationData,
+  notificationsSupported,
+  registerForPushNotificationsAsync,
+  type NotificationData,
 } from "../services/notifications";
-import { savePushToken } from "../services/pushApi";
+import { removePushToken, savePushToken } from "../services/pushApi";
 import { useAuth } from "./authcontext";
 import { useOrders } from "./ordercontext";
-
-export const PUSH_TOKEN_KEY = "kp_push_token";
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -37,6 +37,7 @@ const STATIC_SCREENS = [
   "/delivery",
   "/theme",
   "/notifications",
+  "/settings",
   "/orders/new",
 ] as const;
 type StaticScreen = (typeof STATIC_SCREENS)[number];
@@ -46,7 +47,7 @@ type StaticScreen = (typeof STATIC_SCREENS)[number];
 //   { screen: "/orders/[id]", orderId: "uuid" } -> detail pesanan
 //   { screen: "/orders/<uuid>" }                -> detail pesanan juga
 //   { orderId: "uuid" } (tanpa screen)          -> detail pesanan
-//   { screen: "/delivery" }                     -> layar statis
+//   { screen: "/settings" }                     -> layar statis
 //   payload kosong / tidak dikenal              -> kembali ke Beranda
 // ---------------------------------------------------------------------
 export function routeFromNotification(
@@ -92,7 +93,9 @@ type NotificationContextType = {
   tokenError: string | null;
   registering: boolean;
   tokenSaved: boolean;
+  statusPushEnabled: boolean;
   register: () => Promise<void>;
+  setStatusPushEnabled: (enabled: boolean) => Promise<void>;
   lastNotification: ReceivedNotification | null;
 };
 
@@ -120,6 +123,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [registering, setRegistering] = useState(false);
   const [tokenSaved, setTokenSaved] = useState(false);
+  const [statusPushEnabled, setStatusPushState] = useState(true);
   const [lastNotification, setLastNotification] =
     useState<ReceivedNotification | null>(null);
 
@@ -157,38 +161,72 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   );
 
   // ---------- Daftarkan token push ----------
-  // showAlert=false dipakai otomatis setelah login, true saat tombol ditekan
+  // showAlert=false dipakai otomatis (login / aplikasi dibuka lagi), true saat tombol ditekan
   const registerDevice = useCallback(async (showAlert: boolean) => {
     setRegistering(true);
     setTokenError(null);
-    setTokenSaved(false);
     const result = await registerForPushNotificationsAsync({ showAlert });
     setExpoPushToken(result.token);
     setTokenError(result.error);
     if (result.token) {
       try {
-        await savePushToken(result.token); // simpan ke Supabase
-        await SecureStore.setItemAsync(PUSH_TOKEN_KEY, result.token); // dipakai saat logout
+        await savePushToken(result.token); // simpan ke Supabase (updated_at diperbarui)
         setTokenSaved(true);
       } catch {
+        setTokenSaved(false);
         setTokenError(
           "Token didapat, tapi gagal disimpan ke Supabase. Sudah jalankan supabase-push.sql?",
         );
       }
+    } else {
+      setTokenSaved(false);
     }
     setRegistering(false);
   }, []);
 
   const register = useCallback(() => registerDevice(true), [registerDevice]);
 
-  // Setelah login (atau ganti akun): daftarkan token otomatis
+  // Saklar "Kabar status pesanan" di Pengaturan
+  const setStatusPushEnabled = useCallback(
+    async (enabled: boolean) => {
+      await savePrefs({ statusPush: enabled });
+      setStatusPushState(enabled);
+      if (enabled) {
+        await registerDevice(true); // token disimpan lagi -> server boleh mengirim push
+      } else {
+        await removePushToken(); // token dihapus dari Supabase -> server berhenti mengirim
+        setTokenSaved(false);
+        setTokenError("Kabar status pesanan dimatikan di Pengaturan.");
+      }
+    },
+    [registerDevice],
+  );
+
+  // Setelah login (atau ganti akun): daftarkan token otomatis kalau diizinkan di Pengaturan
   useEffect(() => {
     if (!session?.user?.id || !notificationsSupported) {
       setTokenSaved(false);
       return;
     }
-    registerDevice(false);
+    loadPrefs().then((prefs) => {
+      setStatusPushState(prefs.statusPush);
+      if (prefs.statusPush) registerDevice(false);
+      else setTokenError("Kabar status pesanan dimatikan di Pengaturan.");
+    });
   }, [session?.user?.id, registerDevice]);
+
+  // Aplikasi dibuka lagi dari latar belakang -> perbarui token & ambil ulang pesanan
+  useEffect(() => {
+    if (!notificationsSupported) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active" || !readyRef.current) return;
+      refreshRef.current().catch(() => {});
+      loadPrefs().then((prefs) => {
+        if (prefs.statusPush) registerDevice(false);
+      });
+    });
+    return () => sub.remove();
+  }, [registerDevice]);
 
   // ---------- Listener notifikasi ----------
   useEffect(() => {
@@ -246,7 +284,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         tokenError,
         registering,
         tokenSaved,
+        statusPushEnabled,
         register,
+        setStatusPushEnabled,
         lastNotification,
       }}
     >

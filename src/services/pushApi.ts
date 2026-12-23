@@ -1,14 +1,16 @@
 // =====================================================================
 // MODUL 6: PUSH TOKEN DI SUPABASE (tabel "push_tokens", lihat supabase-push.sql)
-// - Pelanggan menyimpan ExponentPushToken HP-nya setelah login
-// - Admin mengambil token pelanggan untuk mengirim kabar status pesanan
+// - Setiap HP menyimpan ExponentPushToken-nya setelah login
+// - SERVER Supabase (trigger di supabase-push-server.sql) memakai token ini
+//   untuk mengirim kabar status pesanan, walaupun aplikasi sedang ditutup
 // =====================================================================
+import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import type { Order, OrderStatus } from "../data/service";
 import { supabase } from "../lib/supabase";
-import { sendExpoPush, type PushMessage } from "./notifications";
 
-// Simpan / perbarui token milik akun yang sedang login.
+export const PUSH_TOKEN_KEY = "kp_push_token";
+
+// Simpan / perbarui token milik akun yang sedang login (updated_at ikut diperbarui).
 // Pakai fungsi SQL (rpc) supaya satu HP yang ganti akun tidak bentrok dengan RLS.
 export async function savePushToken(token: string): Promise<void> {
   const { error } = await supabase.rpc("register_push_token", {
@@ -16,62 +18,22 @@ export async function savePushToken(token: string): Promise<void> {
     p_platform: Platform.OS,
   });
   if (error) throw error;
+  if (Platform.OS !== "web")
+    await SecureStore.setItemAsync(PUSH_TOKEN_KEY, token);
 }
 
-// Token semua HP milik seorang pengguna (admin boleh membaca milik siapa saja)
-export async function getPushTokensForUser(userId: string): Promise<string[]> {
-  const { data, error } = await supabase.rpc("get_push_tokens", {
-    p_user_id: userId,
-  });
-  if (error) throw error;
-  return ((data ?? []) as { token: string }[]).map((row) => row.token);
+// Lepas token HP ini dari akun: server tidak akan mengirim push ke HP ini lagi
+export async function removePushToken(): Promise<void> {
+  if (Platform.OS === "web") return;
+  const token = await SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+  if (!token) return;
+  await supabase.rpc("unregister_push_token", { p_token: token });
+  await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY);
 }
 
-// Isi notifikasi untuk setiap status baru
-export function buildStatusMessage(
-  order: Order,
-  status: OrderStatus,
-): PushMessage | null {
-  const code = order.code ?? "Pesanan";
-  const data = { screen: "/orders/[id]", orderId: order.id };
-  switch (status) {
-    case "dicetak":
-      return {
-        title: "Pesananmu sedang dicetak 🖨️",
-        body: `${code} · ${order.title} sedang diproses.`,
-        data,
-      };
-    case "siap":
-      return {
-        title: "Pesanan siap diambil ✅",
-        body: `${code} sudah jadi. Ambil di toko ya!`,
-        data,
-      };
-    case "selesai":
-      return {
-        title: "Terima kasih! 🎉",
-        body: `${code} sudah diambil. Sampai jumpa lagi di KlikPrint.`,
-        data,
-      };
-    case "dibatalkan":
-      return {
-        title: "Pesanan dibatalkan",
-        body: `${code} dibatalkan oleh toko. Ketuk untuk detail.`,
-        data,
-      };
-    default:
-      return null;
-  }
-}
-
-// Dipanggil setelah admin mengubah status: kirim push ke HP pemesan
-export async function notifyCustomerStatus(
-  order: Order,
-  status: OrderStatus,
-): Promise<number> {
-  if (!order.userId) return 0;
-  const message = buildStatusMessage(order, status);
-  if (!message) return 0;
-  const tokens = await getPushTokensForUser(order.userId);
-  return sendExpoPush(tokens, message);
+// Perbarui updated_at token yang sudah tersimpan (dipanggil saat pesanan dibuat)
+export async function touchStoredPushToken(): Promise<void> {
+  if (Platform.OS === "web") return;
+  const token = await SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+  if (token) await savePushToken(token);
 }
