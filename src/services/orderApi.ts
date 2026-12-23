@@ -26,6 +26,8 @@ interface OrderRow {
   file_type: string | null;
   file_source: string | null;
   file_path: string | null; // FITUR STORAGE: lokasi file di Supabase Storage
+  print_options: string | null; // FITUR OPSI CETAK: ringkasan opsi cetak
+  unit_price: number | null; // FITUR OPSI CETAK: harga per lembar
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
@@ -57,6 +59,8 @@ const fromRow = (row: OrderRow): Order => ({
   customerEmail: row.customer_email ?? undefined,
   serviceName: row.service_name ?? undefined,
   sheets: row.sheets ?? undefined,
+  printOptions: row.print_options ?? undefined, // FITUR OPSI CETAK
+  unitPrice: row.unit_price ?? undefined, // FITUR OPSI CETAK
   discount: row.discount ?? undefined,
   voucherCode: row.voucher_code ?? undefined,
   attachment: row.file_name
@@ -96,6 +100,8 @@ export async function insertOrder(
       total: input.total,
       service_name: input.serviceName ?? null,
       sheets: input.sheets ?? 1,
+      print_options: input.printOptions ?? null, // FITUR OPSI CETAK
+      unit_price: input.unitPrice ?? null, // FITUR OPSI CETAK
       discount: input.discount ?? 0,
       voucher_code: input.voucherCode ?? null,
       file_name: input.attachment?.name ?? null,

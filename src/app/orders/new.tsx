@@ -29,6 +29,14 @@ import * as ImagePicker from "expo-image-picker"; // pilih foto dari galeri (lib
 import CameraCapture from "../../components/CameraCapture"; // kamera (expo-camera)
 import { GlassBackground, GlassFill } from "../../components/Glass";
 import { MAX_FILE_SIZE } from "../../services/storageApi"; // FITUR STORAGE: batas ukuran file
+// FITUR OPSI CETAK: daftar opsi per layanan + hitung harga otomatis
+import {
+  calculatePrice,
+  defaultSelection,
+  formatExtra,
+  getOptionGroups,
+  type Selection,
+} from "../../data/printOptions";
 
 // Jenis file yang boleh dicetak: PDF, Word, dan gambar
 const PRINTABLE_TYPES = [
@@ -59,6 +67,12 @@ export default function NewOrderPage() {
   ); // layanan yang dipilih
   const [sheets, setSheets] = useState(1); // jumlah lembar
   const [total, setTotal] = useState(0); // total harga
+  // FITUR OPSI CETAK: pilihan ukuran / warna / sisi / finishing
+  const [selection, setSelection] = useState<Selection>(() =>
+    defaultSelection(
+      (services.find((s) => s.id === params.serviceId) ?? services[0]).type,
+    ),
+  );
   const [error, setError] = useState(""); // pesan validasi
   // State untuk fitur Kode Promo
   const [voucherCode, setVoucherCode] = useState("");
@@ -75,17 +89,28 @@ export default function NewOrderPage() {
 
   const selectedService =
     services.find((s) => s.id === serviceId) ?? services[0];
-  const subtotal = selectedService.price * sheets;
+  // FITUR OPSI CETAK: harga per lembar + tambahan dihitung dari opsi yang dipilih
+  const optionGroups = getOptionGroups(selectedService.type);
+  const price = calculatePrice(selectedService, selection, sheets);
+  const subtotal = price.subtotal;
   const discount = voucher ? Math.round((subtotal * voucher.percent) / 100) : 0;
 
   // ---------- useEffect ----------
-  // Total dihitung ulang setiap kali layanan, jumlah lembar, atau promo berubah
+  // Ganti layanan -> opsi kembali ke pilihan bawaan layanan tersebut
+  useEffect(() => {
+    setSelection(defaultSelection(selectedService.type));
+  }, [serviceId]);
+
+  // Total dihitung ulang setiap kali layanan, opsi, jumlah lembar, atau promo berubah
   useEffect(() => {
     const service = services.find((s) => s.id === serviceId) ?? services[0];
-    const price = service.price * sheets;
-    const cut = voucher ? Math.round((price * voucher.percent) / 100) : 0;
-    setTotal(price - cut);
-  }, [serviceId, sheets, voucher]);
+    const { subtotal: priceNow } = calculatePrice(service, selection, sheets);
+    const cut = voucher ? Math.round((priceNow * voucher.percent) / 100) : 0;
+    setTotal(priceNow - cut);
+  }, [serviceId, selection, sheets, voucher]);
+
+  const chooseOption = (groupKey: string, choiceId: string) =>
+    setSelection((prev) => ({ ...prev, [groupKey]: choiceId }));
 
   // FITUR BARU: cek kode promo -> Promise dengan .then() / .catch() / .finally()
   const handleApplyVoucher = () => {
@@ -218,6 +243,8 @@ export default function NewOrderPage() {
         total: subtotal - cut,
         serviceName: selectedService.name,
         sheets,
+        printOptions: price.summary, // FITUR OPSI CETAK
+        unitPrice: price.unitPrice, // FITUR OPSI CETAK
         discount: cut,
         voucherCode: usedVoucher?.code,
         attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
@@ -536,13 +563,85 @@ export default function NewOrderPage() {
           </View>
         </View>
 
-        {/* ---------- 3. JUMLAH & PROMO ---------- */}
+        {/* ---------- 3. OPSI CETAK (FITUR OPSI CETAK) ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
           <View style={styles.stepHeader}>
             <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
               <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>
                 3
+              </Text>
+            </View>
+            <Text style={[styles.stepTitle, { color: c.text }]}>
+              Opsi cetak
+            </Text>
+          </View>
+          {optionGroups.map((group) => (
+            <View key={group.key} style={styles.optionGroup}>
+              <Text style={[styles.optionLabel, { color: c.text }]}>
+                {group.label}
+                {group.per === "pesanan" ? (
+                  <Text style={{ color: c.muted, fontWeight: "500" }}>
+                    {" "}
+                    (per pesanan)
+                  </Text>
+                ) : null}
+              </Text>
+              <View style={styles.chipRow}>
+                {group.choices.map((choice) => {
+                  const active =
+                    (selection[group.key] ?? group.choices[0].id) === choice.id;
+                  return (
+                    <Pressable
+                      key={choice.id}
+                      onPress={() => chooseOption(group.key, choice.id)}
+                      style={[
+                        styles.optionChip,
+                        {
+                          backgroundColor: active ? c.primary : c.surfaceAlt,
+                          borderColor: active ? c.primary : c.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.optionText,
+                          { color: active ? c.onPrimary : c.text },
+                        ]}
+                      >
+                        {choice.label}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.optionExtra,
+                          { color: active ? c.onPrimary : c.muted },
+                        ]}
+                      >
+                        {formatExtra(choice.extra, group.per)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+          <View style={[styles.priceBox, { backgroundColor: c.primarySoft }]}>
+            <Text style={[styles.priceBoxLabel, { color: c.primary }]}>
+              Harga per lembar
+            </Text>
+            <Text style={[styles.priceBoxValue, { color: c.primary }]}>
+              {formatRupiah(price.unitPrice)}
+            </Text>
+          </View>
+        </View>
+
+        {/* ---------- 4. JUMLAH & PROMO ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.stepHeader}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>
+                4
               </Text>
             </View>
             <Text style={[styles.stepTitle, { color: c.text }]}>
@@ -556,7 +655,7 @@ export default function NewOrderPage() {
                 Jumlah lembar
               </Text>
               <Text style={[styles.fileMeta, { color: c.muted }]}>
-                {formatRupiah(selectedService.price)} / lembar
+                {formatRupiah(price.unitPrice)} / lembar
               </Text>
             </View>
             <View style={[styles.stepper, { backgroundColor: c.surfaceAlt }]}>
@@ -576,6 +675,38 @@ export default function NewOrderPage() {
                 <Ionicons name="add" size={18} color={c.onPrimary} />
               </Pressable>
             </View>
+          </View>
+
+          {/* FITUR OPSI CETAK: rincian harga */}
+          <View style={[styles.breakdown, { borderColor: c.border }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.fileMeta, { color: c.muted }]}>
+                {formatRupiah(price.unitPrice)} × {sheets} lembar
+              </Text>
+              <Text style={[styles.fileMeta, { color: c.text }]}>
+                {formatRupiah(price.unitPrice * sheets)}
+              </Text>
+            </View>
+            {price.perOrderExtra > 0 ? (
+              <View style={styles.rowBetween}>
+                <Text style={[styles.fileMeta, { color: c.muted }]}>
+                  Finishing
+                </Text>
+                <Text style={[styles.fileMeta, { color: c.text }]}>
+                  {formatRupiah(price.perOrderExtra)}
+                </Text>
+              </View>
+            ) : null}
+            {voucher ? (
+              <View style={styles.rowBetween}>
+                <Text style={[styles.fileMeta, { color: c.muted }]}>
+                  Promo {voucher.code}
+                </Text>
+                <Text style={[styles.fileMeta, { color: c.danger }]}>
+                  -{formatRupiah(discount)}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           <Text style={[styles.label, { color: c.text }]}>
@@ -660,7 +791,7 @@ export default function NewOrderPage() {
               numberOfLines={1}
             >
               {selectedService.name} × {sheets}
-              {voucher ? ` · -${formatRupiah(discount)}` : ""}
+              {price.summary ? ` · ${price.summary}` : ""}
             </Text>
           )}
           <Text style={[styles.totalText, { color: c.text }]}>
@@ -836,4 +967,34 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   submitText: { fontWeight: "800", fontSize: 15 },
+  // FITUR OPSI CETAK
+  optionGroup: { marginBottom: 12 },
+  optionLabel: { fontSize: 14, fontWeight: "700", marginBottom: 8 },
+  optionChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    minWidth: 72,
+  },
+  optionText: { fontSize: 13, fontWeight: "800" },
+  optionExtra: { fontSize: 10, marginTop: 2 },
+  priceBox: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 14,
+    marginTop: 4,
+  },
+  priceBoxLabel: { fontSize: 13, fontWeight: "700" },
+  priceBoxValue: { fontSize: 16, fontWeight: "800" },
+  breakdown: {
+    borderTopWidth: 1,
+    borderStyle: "dashed",
+    marginTop: 14,
+    paddingTop: 10,
+    gap: 4,
+  },
 });
