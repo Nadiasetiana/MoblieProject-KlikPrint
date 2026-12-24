@@ -37,6 +37,13 @@ import {
 import { getOrderFileUrl } from "../../services/storageApi";
 // FITUR QR AMBIL: QR yang ditunjukkan pelanggan ke kasir
 import PickupQR from "../../components/PickupQR";
+// FITUR ANTREAN: posisi antrean + perkiraan selesai (dihitung di server)
+import {
+  fetchQueueInfo,
+  formatDuration,
+  formatEta,
+  type QueueInfo,
+} from "../../services/queueApi";
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -93,6 +100,23 @@ export default function OrderDetailPage() {
   const [fileMessage, setFileMessage] = useState("");
   const filePath = order?.attachment?.path;
   const isImage = !!order?.attachment?.mimeType?.startsWith("image/");
+
+  // FITUR ANTREAN: info antrean, diperbarui saat status berubah & setiap 30 detik
+  const [queue, setQueue] = useState<QueueInfo | null>(null);
+  const inQueue = order?.status === "menunggu" || order?.status === "dicetak";
+  useEffect(() => {
+    if (!id || !inQueue) {
+      setQueue(null);
+      return;
+    }
+    const load = () =>
+      fetchQueueInfo(id)
+        .then(setQueue)
+        .catch(() => setQueue(null));
+    load();
+    const timer = setInterval(load, 30 * 1000);
+    return () => clearInterval(timer);
+  }, [id, order?.status]);
 
   // Gambar yang tidak ada di HP ini (misal dilihat admin) diambil dari Storage
   useEffect(() => {
@@ -266,6 +290,52 @@ export default function OrderDetailPage() {
             <Text style={[styles.noticeText, { color: c.success }]}>
               Pesananmu siap diambil di Toko KlikPrint. Tunjukkan QR di bawah ke
               kasir.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* ---------- FITUR ANTREAN: nomor antrean + perkiraan selesai ---------- */}
+        {inQueue ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <View style={styles.queueRow}>
+              <View style={[styles.queueBadge, { backgroundColor: c.primary }]}>
+                <Text style={[styles.queueLabel, { color: c.onPrimary }]}>
+                  ANTREAN
+                </Text>
+                <Text style={[styles.queueNumber, { color: c.onPrimary }]}>
+                  #{queue?.queueNo ?? order.queueNo ?? "-"}
+                </Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                {queue ? (
+                  <>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: c.text, marginBottom: 2 },
+                      ]}
+                    >
+                      {order.status === "dicetak"
+                        ? "Sedang dicetak"
+                        : queue.ahead === 0
+                          ? "Pesananmu berikutnya!"
+                          : `${queue.ahead} pesanan di depanmu`}
+                    </Text>
+                    <Text style={[styles.subtitle, { color: c.muted }]}>
+                      Perkiraan selesai {formatEta(queue.waitMinutes)} (
+                      {formatDuration(queue.waitMinutes)})
+                    </Text>
+                  </>
+                ) : (
+                  <Text style={[styles.subtitle, { color: c.muted }]}>
+                    Menghitung antrean...
+                  </Text>
+                )}
+              </View>
+            </View>
+            <Text style={[styles.queueHint, { color: c.muted }]}>
+              Perkiraan bisa berubah tergantung ramainya toko.
             </Text>
           </View>
         ) : null}
@@ -894,4 +964,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   fileButtonText: { fontWeight: "800", fontSize: 14 },
+  // FITUR ANTREAN
+  queueRow: { flexDirection: "row", alignItems: "center", gap: 14 },
+  queueBadge: {
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    alignItems: "center",
+    minWidth: 84,
+  },
+  queueLabel: { fontSize: 10, fontWeight: "800", letterSpacing: 1 },
+  queueNumber: { fontSize: 26, fontWeight: "800" },
+  queueHint: { fontSize: 12, marginTop: 10 },
 });
