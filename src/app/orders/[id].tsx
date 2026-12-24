@@ -45,6 +45,8 @@ import {
   type QueueInfo,
 } from "../../services/queueApi";
 import { formatOpenAt } from "../../services/shopSettingsApi"; // FITUR JAM BUKA
+// FITUR PEMBAYARAN: kartu bayar (unggah bukti / verifikasi admin)
+import PaymentCard from "../../components/PaymentCard";
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -745,6 +747,12 @@ export default function OrderDetailPage() {
               {formatRupiah(order.total)}
             </Text>
           </View>
+        </View>
+
+        {/* ---------- FITUR PEMBAYARAN ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <PaymentCard order={order} isAdmin={isAdmin} c={c} />
         </View>
 
         {/* MODUL 5: file yang dilampirkan saat membuat pesanan */}

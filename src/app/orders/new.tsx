@@ -19,8 +19,10 @@ import { useTheme } from "../../constants/themecontext";
 import {
   formatFileSize,
   formatRupiah,
+  PAYMENT_METHOD_LABEL,
   services,
   type Attachment,
+  type PaymentMethod,
 } from "../../data/service";
 import { validateVoucher, type Voucher } from "../../services/api";
 // MODUL 5: library akses perangkat
@@ -96,6 +98,10 @@ export default function NewOrderPage() {
   }));
   // FITUR CATATAN: pesan untuk admin (opsional)
   const [notes, setNotes] = useState(source?.notes ?? "");
+  // FITUR PEMBAYARAN: tunai di kasir / transfer
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
+    source?.paymentMethod ?? "tunai",
+  );
   const [error, setError] = useState(""); // pesan validasi
   // State untuk fitur Kode Promo
   const [voucherCode, setVoucherCode] = useState("");
@@ -279,6 +285,7 @@ export default function NewOrderPage() {
         unitPrice: price.unitPrice, // FITUR OPSI CETAK
         printSelection: selection, // FITUR PESAN ULANG
         notes, // FITUR CATATAN
+        paymentMethod, // FITUR PEMBAYARAN
         discount: cut,
         voucherCode: usedVoucher?.code,
         attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
@@ -828,6 +835,55 @@ export default function NewOrderPage() {
             ]}
           >
             {notes.length}/{NOTES_MAX}
+          </Text>
+        </View>
+
+        {/* ---------- 5. PEMBAYARAN (FITUR PEMBAYARAN) ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.stepHeader}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>
+                5
+              </Text>
+            </View>
+            <Text style={[styles.stepTitle, { color: c.text }]}>
+              Pembayaran
+            </Text>
+          </View>
+          <View style={styles.serviceRow}>
+            {(["tunai", "transfer"] as PaymentMethod[]).map((m) => {
+              const active = paymentMethod === m;
+              return (
+                <Pressable
+                  key={m}
+                  style={[
+                    styles.serviceTile,
+                    {
+                      borderColor: active ? c.primary : c.border,
+                      backgroundColor: active ? c.primarySoft : c.surface,
+                    },
+                  ]}
+                  onPress={() => setPaymentMethod(m)}
+                >
+                  <Ionicons
+                    name={
+                      m === "tunai" ? "cash-outline" : "phone-portrait-outline"
+                    }
+                    size={24}
+                    color={active ? c.primary : c.muted}
+                  />
+                  <Text style={[styles.serviceName, { color: c.text }]}>
+                    {PAYMENT_METHOD_LABEL[m]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[styles.helper, { color: c.muted }]}>
+            {paymentMethod === "tunai"
+              ? "Bayar langsung di kasir saat mengambil pesanan."
+              : "Info rekening muncul di Detail Pesanan. Setelah transfer, unggah foto buktinya di sana."}
           </Text>
         </View>
 
