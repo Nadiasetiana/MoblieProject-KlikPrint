@@ -4,7 +4,13 @@
 //   - pelanggan : hanya pesanan miliknya
 //   - admin     : semua pesanan + boleh mengubah status
 // =====================================================================
-import type { AttachmentSource, Order, OrderStatus } from "../data/service";
+import type {
+  AttachmentSource,
+  Order,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+} from "../data/service";
 import { supabase } from "../lib/supabase";
 
 // Bentuk satu baris di tabel orders
@@ -32,6 +38,11 @@ interface OrderRow {
   est_minutes: number | null; // FITUR ANTREAN: diisi otomatis oleh trigger di Supabase
   notes: string | null; // FITUR CATATAN: pesan pelanggan untuk admin
   print_selection: Record<string, string> | null; // FITUR PESAN ULANG: opsi cetak (JSON)
+  payment_method: PaymentMethod | null; // FITUR PEMBAYARAN
+  payment_status: PaymentStatus | null; // FITUR PEMBAYARAN
+  payment_proof_path: string | null; // FITUR PEMBAYARAN
+  payment_note: string | null; // FITUR PEMBAYARAN
+  paid_at: string | null; // FITUR PEMBAYARAN
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
@@ -69,6 +80,11 @@ const fromRow = (row: OrderRow): Order => ({
   estMinutes: row.est_minutes ?? undefined, // FITUR ANTREAN
   notes: row.notes ?? undefined, // FITUR CATATAN
   printSelection: row.print_selection ?? undefined, // FITUR PESAN ULANG
+  paymentMethod: row.payment_method ?? "tunai", // FITUR PEMBAYARAN
+  paymentStatus: row.payment_status ?? "belum_bayar", // FITUR PEMBAYARAN
+  paymentProofPath: row.payment_proof_path ?? undefined, // FITUR PEMBAYARAN
+  paymentNote: row.payment_note ?? undefined, // FITUR PEMBAYARAN
+  paidAt: row.paid_at ?? undefined, // FITUR PEMBAYARAN
   discount: row.discount ?? undefined,
   voucherCode: row.voucher_code ?? undefined,
   attachment: row.file_name
@@ -113,6 +129,7 @@ export async function insertOrder(
       unit_price: input.unitPrice ?? null, // FITUR OPSI CETAK
       notes: input.notes?.trim() ? input.notes.trim() : null, // FITUR CATATAN
       print_selection: input.printSelection ?? null, // FITUR PESAN ULANG
+      payment_method: input.paymentMethod ?? "tunai", // FITUR PEMBAYARAN
       discount: input.discount ?? 0,
       voucher_code: input.voucherCode ?? null,
       file_name: input.attachment?.name ?? null,
@@ -141,6 +158,39 @@ export async function updateOrderStatus(
   // RLS menolak tanpa error -> 0 baris berubah
   if (!data || data.length === 0)
     throw new Error("Hanya admin yang boleh mengubah status pesanan.");
+}
+
+// FITUR PEMBAYARAN: pelanggan mengirim bukti transfer (lewat fungsi server, lihat supabase-payment.sql)
+export async function submitPaymentProof(
+  orderId: string,
+  path: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("submit_payment_proof", {
+    p_order_id: orderId,
+    p_path: path,
+  });
+  if (error) throw new Error(error.message);
+}
+
+// FITUR PEMBAYARAN: admin menandai lunas / menolak bukti (dijaga policy "Admin ubah pesanan")
+export async function updatePaymentStatus(
+  id: string,
+  status: PaymentStatus,
+  note?: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("orders")
+    .update({
+      payment_status: status,
+      payment_note: note ?? null,
+      paid_at: status === "lunas" ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0)
+    throw new Error("Hanya admin yang boleh mengubah status pembayaran.");
 }
 
 // Cek apakah user ada di tabel admins (RLS hanya mengizinkan melihat baris sendiri)

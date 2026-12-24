@@ -2,6 +2,7 @@
 // FITUR: PENGATURAN TOKO (tabel "shop_settings")
 // - Kecepatan cetak -> perkiraan waktu antrean (supabase-shop-settings.sql)
 // - Jam buka toko   -> status buka/tutup (supabase-shop-hours.sql)
+// - Info pembayaran -> rekening / e-wallet toko (supabase-payment.sql)
 // Semua akun boleh membaca, hanya admin yang boleh menyimpan (dijaga RLS).
 // =====================================================================
 import { supabase } from "../lib/supabase";
@@ -21,6 +22,7 @@ export interface ShopSettings {
   tempClosed: boolean; // tutup sementara (libur mendadak, printer rusak, dll.)
   acceptWhenClosed: boolean; // tetap terima pesanan saat tutup (dikerjakan saat buka)
   closedNote: string; // pesan untuk pelanggan saat tutup
+  paymentInfo: string; // FITUR PEMBAYARAN: rekening / e-wallet toko
 }
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
@@ -37,6 +39,8 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   tempClosed: false,
   acceptWhenClosed: true,
   closedNote: "",
+  paymentInfo:
+    "Transfer ke BCA 1234567890 a.n. KlikPrint, atau DANA/OVO 081234567890.",
 };
 
 interface ShopSettingsRow {
@@ -53,6 +57,7 @@ interface ShopSettingsRow {
   temp_closed?: boolean;
   accept_when_closed?: boolean;
   closed_note?: string | null;
+  payment_info?: string | null;
 }
 
 export async function fetchShopSettings(): Promise<ShopSettings> {
@@ -78,6 +83,7 @@ export async function fetchShopSettings(): Promise<ShopSettings> {
     tempClosed: row.temp_closed ?? false,
     acceptWhenClosed: row.accept_when_closed ?? true,
     closedNote: row.closed_note ?? "",
+    paymentInfo: row.payment_info ?? "",
   };
 }
 
@@ -100,6 +106,7 @@ export async function saveShopSettings(s: ShopSettings): Promise<void> {
       temp_closed: s.tempClosed,
       accept_when_closed: s.acceptWhenClosed,
       closed_note: s.closedNote.trim() || null,
+      payment_info: s.paymentInfo.trim() || null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", 1)
