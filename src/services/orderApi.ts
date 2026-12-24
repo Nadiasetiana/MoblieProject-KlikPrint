@@ -30,6 +30,8 @@ interface OrderRow {
   unit_price: number | null; // FITUR OPSI CETAK: harga per lembar
   queue_no: number | null; // FITUR ANTREAN: diisi otomatis oleh trigger di Supabase
   est_minutes: number | null; // FITUR ANTREAN: diisi otomatis oleh trigger di Supabase
+  notes: string | null; // FITUR CATATAN: pesan pelanggan untuk admin
+  print_selection: Record<string, string> | null; // FITUR PESAN ULANG: opsi cetak (JSON)
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
@@ -65,6 +67,8 @@ const fromRow = (row: OrderRow): Order => ({
   unitPrice: row.unit_price ?? undefined, // FITUR OPSI CETAK
   queueNo: row.queue_no ?? undefined, // FITUR ANTREAN
   estMinutes: row.est_minutes ?? undefined, // FITUR ANTREAN
+  notes: row.notes ?? undefined, // FITUR CATATAN
+  printSelection: row.print_selection ?? undefined, // FITUR PESAN ULANG
   discount: row.discount ?? undefined,
   voucherCode: row.voucher_code ?? undefined,
   attachment: row.file_name
@@ -107,6 +111,8 @@ export async function insertOrder(
       sheets: input.sheets ?? 1,
       print_options: input.printOptions ?? null, // FITUR OPSI CETAK
       unit_price: input.unitPrice ?? null, // FITUR OPSI CETAK
+      notes: input.notes?.trim() ? input.notes.trim() : null, // FITUR CATATAN
+      print_selection: input.printSelection ?? null, // FITUR PESAN ULANG
       discount: input.discount ?? 0,
       voucher_code: input.voucherCode ?? null,
       file_name: input.attachment?.name ?? null,
