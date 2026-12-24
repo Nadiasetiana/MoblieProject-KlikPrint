@@ -9,6 +9,13 @@ export type OrderStatus =
   | "siap"
   | "selesai"
   | "dibatalkan";
+// FITUR PEMBAYARAN
+export type PaymentMethod = "tunai" | "transfer";
+export type PaymentStatus =
+  | "belum_bayar"
+  | "menunggu_verifikasi"
+  | "lunas"
+  | "ditolak";
 // MODUL 5: asal file yang akan dicetak
 export type AttachmentSource = "dokumen" | "kamera" | "galeri";
 
@@ -46,6 +53,11 @@ export interface Order {
   estMinutes?: number; // FITUR ANTREAN: perkiraan lama pengerjaan (menit)
   notes?: string; // FITUR CATATAN: pesan pelanggan untuk admin, contoh "Halaman 3-10 saja"
   printSelection?: Record<string, string>; // FITUR PESAN ULANG: id opsi yang dipilih, contoh { paper: "a4" }
+  paymentMethod?: PaymentMethod; // FITUR PEMBAYARAN: tunai di kasir / transfer
+  paymentStatus?: PaymentStatus; // FITUR PEMBAYARAN
+  paymentProofPath?: string; // FITUR PEMBAYARAN: foto bukti transfer di Storage
+  paymentNote?: string; // FITUR PEMBAYARAN: alasan bukti ditolak
+  paidAt?: string; // FITUR PEMBAYARAN: waktu ditandai lunas
   discount?: number; // opsional: potongan dari kode promo
   voucherCode?: string; // opsional: kode promo yang dipakai
   attachment?: Attachment; // MODUL 5: file yang akan dicetak
@@ -108,6 +120,18 @@ export const getNextStatus = (
   if (status === "siap")
     return { next: "selesai", label: "Konfirmasi Sudah Diambil" };
   return null;
+};
+
+// FITUR PEMBAYARAN: label metode & status pembayaran
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  tunai: "Tunai di kasir",
+  transfer: "Transfer / e-wallet",
+};
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  belum_bayar: "Belum bayar",
+  menunggu_verifikasi: "Menunggu verifikasi",
+  lunas: "Lunas",
+  ditolak: "Bukti ditolak",
 };
 
 // "2026-12-07T02:05:00Z" -> "7 Des, 09.05"

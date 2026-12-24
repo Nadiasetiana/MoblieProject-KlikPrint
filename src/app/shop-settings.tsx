@@ -1,7 +1,8 @@
 // =====================================================================
 // FITUR: PENGATURAN TOKO (khusus admin)
 // 1. Jam buka toko   -> status buka/tutup di aplikasi pelanggan
-// 2. Kecepatan cetak -> perkiraan selesai di kartu antrean pelanggan
+// 2. Info pembayaran -> rekening / e-wallet untuk pelanggan yang transfer
+// 3. Kecepatan cetak -> perkiraan selesai di kartu antrean pelanggan
 // =====================================================================
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -421,6 +422,39 @@ export default function ShopSettingsPage() {
           </View>
         </View>
 
+        {/* ---------- FITUR PEMBAYARAN: rekening / e-wallet toko ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.headRow}>
+            <Ionicons name="wallet-outline" size={20} color={c.primary} />
+            <Text style={[styles.cardTitle, { color: c.text }]}>
+              Info pembayaran transfer
+            </Text>
+          </View>
+          <Text style={[styles.hint, { color: c.muted }]}>
+            Ditampilkan ke pelanggan yang memilih bayar transfer / e-wallet.
+          </Text>
+          <View>
+            <TextInput
+              style={[
+                styles.noteInput,
+                styles.paymentInput,
+                {
+                  backgroundColor: c.surfaceAlt,
+                  color: c.text,
+                  borderColor: c.border,
+                },
+              ]}
+              placeholder="Contoh: BCA 1234567890 a.n. KlikPrint"
+              placeholderTextColor={c.muted}
+              value={settings.paymentInfo}
+              onChangeText={(t) => update("paymentInfo", t.slice(0, 300))}
+              maxLength={300}
+              multiline
+            />
+          </View>
+        </View>
+
         {/* ---------- KECEPATAN CETAK ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
@@ -601,4 +635,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginTop: 6,
   },
+  // FITUR PEMBAYARAN
+  paymentInput: { minHeight: 70, textAlignVertical: "top", marginTop: 10 },
 });

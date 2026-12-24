@@ -23,6 +23,7 @@ import {
   formatOrderTime,
   formatRupiah,
   getNextStatus,
+  PAYMENT_STATUS_LABEL,
   type OrderStatus,
 } from "../data/service";
 import { GlassBackground, GlassFill } from "./Glass";
@@ -366,9 +367,34 @@ export default function AdminDashboard() {
                   ) : null}
 
                   <View style={styles.footer}>
-                    <Text style={[styles.total, { color: c.text }]}>
-                      {formatRupiah(order.total)}
-                    </Text>
+                    <View>
+                      <Text style={[styles.total, { color: c.text }]}>
+                        {formatRupiah(order.total)}
+                      </Text>
+                      {/* FITUR PEMBAYARAN: status bayar */}
+                      <Text
+                        style={[
+                          styles.payTag,
+                          {
+                            color:
+                              order.paymentStatus === "lunas"
+                                ? c.success
+                                : order.paymentStatus === "menunggu_verifikasi"
+                                  ? c.info
+                                  : c.warning,
+                          },
+                        ]}
+                      >
+                        {order.paymentMethod === "transfer"
+                          ? "Transfer · "
+                          : "Tunai · "}
+                        {
+                          PAYMENT_STATUS_LABEL[
+                            order.paymentStatus ?? "belum_bayar"
+                          ]
+                        }
+                      </Text>
+                    </View>
                     <View style={styles.actions}>
                       {canCancel ? (
                         <Pressable
@@ -576,6 +602,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   total: { fontSize: 16, fontWeight: "800" },
+  payTag: { fontSize: 11, fontWeight: "700", marginTop: 2 },
   actions: {
     flexDirection: "row",
     gap: 8,
