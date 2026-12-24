@@ -343,6 +343,27 @@ export default function AdminDashboard() {
                       {order.printOptions}
                     </Text>
                   ) : null}
+                  {/* FITUR CATATAN: pesan pelanggan untuk admin */}
+                  {order.notes ? (
+                    <View
+                      style={[
+                        styles.noteBox,
+                        { backgroundColor: c.warningSoft },
+                      ]}
+                    >
+                      <Ionicons
+                        name="chatbox-ellipses-outline"
+                        size={14}
+                        color={c.warning}
+                      />
+                      <Text
+                        style={[styles.noteText, { color: c.text }]}
+                        numberOfLines={2}
+                      >
+                        {order.notes}
+                      </Text>
+                    </View>
+                  ) : null}
 
                   <View style={styles.footer}>
                     <Text style={[styles.total, { color: c.text }]}>
@@ -570,4 +591,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   smallButtonText: { fontSize: 12, fontWeight: "800" },
+  // FITUR CATATAN
+  noteBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 10,
+  },
+  noteText: { flex: 1, fontSize: 12, fontWeight: "600" },
 });

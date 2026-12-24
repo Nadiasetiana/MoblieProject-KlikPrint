@@ -644,6 +644,33 @@ export default function OrderDetailPage() {
           </View>
         ) : null}
 
+        {/* ---------- FITUR CATATAN: pesan pelanggan untuk admin ---------- */}
+        {order.notes ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <View style={styles.reminderHead}>
+              <Ionicons
+                name="chatbox-ellipses-outline"
+                size={20}
+                color={c.warning}
+              />
+              <Text
+                style={[styles.cardTitle, { color: c.text, marginBottom: 0 }]}
+              >
+                {isAdmin ? "Catatan dari pelanggan" : "Catatanmu untuk admin"}
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.noteText,
+                { color: c.text, backgroundColor: c.warningSoft },
+              ]}
+            >
+              {order.notes}
+            </Text>
+          </View>
+        ) : null}
+
         {/* ---------- RINCIAN (gaya struk) ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
@@ -819,6 +846,28 @@ export default function OrderDetailPage() {
           </View>
         ) : null}
 
+        {/* FITUR PESAN ULANG: pelanggan memesan lagi dengan file & opsi yang sama */}
+        {!isAdmin &&
+        (order.status === "selesai" || order.status === "dibatalkan") ? (
+          <Pressable
+            style={[
+              styles.button,
+              { backgroundColor: c.success, marginBottom: 10 },
+            ]}
+            onPress={() =>
+              router.push({
+                pathname: "/orders/new",
+                params: { reorderId: order.id },
+              })
+            }
+          >
+            <Ionicons name="repeat" size={18} color="#FFFFFF" />
+            <Text style={[styles.buttonText, { color: "#FFFFFF" }]}>
+              Pesan Lagi
+            </Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           style={[styles.button, { backgroundColor: c.primary }]}
           onPress={() => router.replace("/")}
@@ -976,4 +1025,13 @@ const styles = StyleSheet.create({
   queueLabel: { fontSize: 10, fontWeight: "800", letterSpacing: 1 },
   queueNumber: { fontSize: 26, fontWeight: "800" },
   queueHint: { fontSize: 12, marginTop: 10 },
+  // FITUR CATATAN
+  noteText: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
 });
