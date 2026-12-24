@@ -1,7 +1,7 @@
 // =====================================================================
 // FITUR: PENGATURAN TOKO (khusus admin)
-// Admin mengatur kecepatan cetak toko. Angka ini dipakai server untuk
-// menghitung perkiraan selesai di kartu antrean pelanggan.
+// 1. Jam buka toko   -> status buka/tutup di aplikasi pelanggan
+// 2. Kecepatan cetak -> perkiraan selesai di kartu antrean pelanggan
 // =====================================================================
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -11,24 +11,51 @@ import {
     Pressable,
     ScrollView,
     StyleSheet,
+    Switch,
     Text,
+    TextInput,
     View,
 } from "react-native";
 import { GlassBackground, GlassFill } from "../components/Glass";
+import ShopStatusBanner, {
+    useShopStatus,
+} from "../components/ShopStatusBanner";
+import TimeStepper from "../components/TimeStepper";
 import { useOrders } from "../constants/ordercontext";
 import { getPalette, type Palette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
 import { formatDuration } from "../services/queueApi";
 import {
+    DAY_LABELS,
     DEFAULT_SHOP_SETTINGS,
     fetchShopSettings,
+    fetchShopStatus,
     previewMinutes,
     saveShopSettings,
     type ShopSettings,
+    type ShopStatus,
 } from "../services/shopSettingsApi";
 
+// Kunci pengaturan yang berupa angka menit/detik (untuk tombol - angka +)
+type NumberKey =
+  | "prepMinutes"
+  | "docBwSeconds"
+  | "docColorSeconds"
+  | "photoSeconds"
+  | "posterMinutes"
+  | "bindingMinutes"
+  | "laminatingMinutes";
+
+// "08:30" <-> { hour: 8, minute: 30 }
+const toParts = (hhmm: string) => ({
+  hour: Number(hhmm.slice(0, 2)),
+  minute: Number(hhmm.slice(3, 5)),
+});
+const toHHMM = (hour: number, minute: number) =>
+  `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+
 type Field = {
-  key: keyof ShopSettings;
+  key: NumberKey;
   label: string;
   unit: "detik" | "menit";
   step: number;
@@ -147,6 +174,10 @@ export default function ShopSettingsPage() {
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
   const { isAdmin } = useOrders();
+  // FITUR JAM BUKA: status toko saat ini (diperbarui lagi setelah menyimpan)
+  const liveStatus = useShopStatus();
+  const [savedStatus, setSavedStatus] = useState<ShopStatus | null>(null);
+  const shopStatus = savedStatus ?? liveStatus;
 
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
   const [loading, setLoading] = useState(true);
@@ -166,7 +197,10 @@ export default function ShopSettingsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const update = (key: keyof ShopSettings, value: number) => {
+  const update = <K extends keyof ShopSettings>(
+    key: K,
+    value: ShopSettings[K],
+  ) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
     setMessage("");
   };
@@ -178,8 +212,11 @@ export default function ShopSettingsPage() {
       await saveShopSettings(settings);
       setIsError(false);
       setMessage(
-        "Tersimpan. Perkiraan antrean pelanggan langsung memakai angka baru.",
+        "Tersimpan. Status toko & perkiraan antrean pelanggan langsung memakai pengaturan baru.",
       );
+      fetchShopStatus()
+        .then(setSavedStatus)
+        .catch(() => {});
     } catch (err) {
       setIsError(true);
       setMessage(
@@ -222,6 +259,16 @@ export default function ShopSettingsPage() {
     );
   }
 
+  const openParts = toParts(settings.openTime);
+  const closeParts = toParts(settings.closeTime);
+  const toggleDay = (day: number) =>
+    update(
+      "openDays",
+      settings.openDays.includes(day)
+        ? settings.openDays.filter((d) => d !== day)
+        : [...settings.openDays, day],
+    );
+
   // Contoh hasil hitungan supaya admin langsung paham efek angkanya
   const examples = [
     {
@@ -242,7 +289,139 @@ export default function ShopSettingsPage() {
   return (
     <View style={{ flex: 1 }}>
       <GlassBackground />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* ---------- FITUR JAM BUKA ---------- */}
+        <ShopStatusBanner status={shopStatus} c={c} />
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.headRow}>
+            <Ionicons name="time-outline" size={20} color={c.primary} />
+            <Text style={[styles.cardTitle, { color: c.text }]}>
+              Jam buka toko (WIB)
+            </Text>
+          </View>
+
+          <View style={[styles.fieldRow, { borderTopColor: c.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Tutup sementara
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                Libur mendadak, printer rusak, dll.
+              </Text>
+            </View>
+            <Switch
+              value={settings.tempClosed}
+              onValueChange={(v) => update("tempClosed", v)}
+            />
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 12 }]}>
+            Jam buka
+          </Text>
+          <TimeStepper
+            hour={openParts.hour}
+            minute={openParts.minute}
+            onChange={(h, m) => update("openTime", toHHMM(h, m))}
+            c={c}
+            minuteStep={30}
+          />
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 12 }]}>
+            Jam tutup
+          </Text>
+          <TimeStepper
+            hour={closeParts.hour}
+            minute={closeParts.minute}
+            onChange={(h, m) => update("closeTime", toHHMM(h, m))}
+            c={c}
+            minuteStep={30}
+          />
+          {settings.closeTime <= settings.openTime ? (
+            <Text style={[styles.hint, { color: c.danger, marginTop: 6 }]}>
+              Jam tutup harus lebih akhir dari jam buka.
+            </Text>
+          ) : null}
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 14 }]}>
+            Hari buka
+          </Text>
+          <View style={styles.dayRow}>
+            {DAY_LABELS.map((label, index) => {
+              const day = index + 1;
+              const active = settings.openDays.includes(day);
+              return (
+                <Pressable
+                  key={label}
+                  onPress={() => toggleDay(day)}
+                  style={[
+                    styles.dayChip,
+                    {
+                      backgroundColor: active ? c.primary : c.surfaceAlt,
+                      borderColor: active ? c.primary : c.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayText,
+                      { color: active ? c.onPrimary : c.text },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View
+            style={[
+              styles.fieldRow,
+              { borderTopColor: c.border, marginTop: 12 },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Terima pesanan saat tutup
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                {settings.acceptWhenClosed
+                  ? "Pesanan masuk, dikerjakan saat toko buka"
+                  : "Pesanan baru ditolak saat tutup"}
+              </Text>
+            </View>
+            <Switch
+              value={settings.acceptWhenClosed}
+              onValueChange={(v) => update("acceptWhenClosed", v)}
+            />
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 8 }]}>
+            Pesan saat tutup (opsional)
+          </Text>
+          <View>
+            <TextInput
+              style={[
+                styles.noteInput,
+                {
+                  backgroundColor: c.surfaceAlt,
+                  color: c.text,
+                  borderColor: c.border,
+                },
+              ]}
+              placeholder="Contoh: Libur Natal, buka lagi 26 Desember"
+              placeholderTextColor={c.muted}
+              value={settings.closedNote}
+              onChangeText={(t) => update("closedNote", t.slice(0, 120))}
+              maxLength={120}
+            />
+          </View>
+        </View>
+
+        {/* ---------- KECEPATAN CETAK ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
           <View style={styles.headRow}>
@@ -403,4 +582,23 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   saveText: { fontWeight: "800", fontSize: 15 },
+  // FITUR JAM BUKA
+  dayRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 },
+  dayChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+    minWidth: 42,
+    alignItems: "center",
+  },
+  dayText: { fontSize: 12, fontWeight: "800" },
+  noteInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginTop: 6,
+  },
 });
