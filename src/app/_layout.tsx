@@ -70,6 +70,8 @@ function RootNavigator() {
           name="shop-settings"
           options={{ title: "Pengaturan Toko" }}
         />
+        {/* FITUR LAPORAN: ringkasan pendapatan untuk admin */}
+        <Stack.Screen name="report" options={{ title: "Laporan Toko" }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 

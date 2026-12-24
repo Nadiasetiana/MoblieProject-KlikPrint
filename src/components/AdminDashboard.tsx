@@ -185,6 +185,17 @@ export default function AdminDashboard() {
                 Atur Toko
               </Text>
             </Pressable>
+            {/* FITUR LAPORAN: pendapatan & layanan terlaris */}
+            <Pressable
+              style={[styles.scanButton, styles.shopButton]}
+              onPress={() => router.push("/report")}
+              accessibilityLabel="Laporan toko"
+            >
+              <Ionicons name="bar-chart-outline" size={18} color="#FFFFFF" />
+              <Text style={[styles.scanText, { color: "#FFFFFF" }]}>
+                Laporan
+              </Text>
+            </Pressable>
           </View>
         </View>
 
@@ -502,7 +513,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   heroEmail: { fontSize: 12, marginTop: 2 },
-  // FITUR QR AMBIL & PENGATURAN TOKO: tombol di hero
+  // FITUR QR AMBIL, PENGATURAN TOKO & LAPORAN: tombol di hero
   heroActions: {
     flexDirection: "row",
     gap: 10,
