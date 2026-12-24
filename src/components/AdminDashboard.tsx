@@ -163,15 +163,28 @@ export default function AdminDashboard() {
               ? `${needAction} pesanan perlu diproses`
               : "Semua pesanan sudah beres 🎉"}
           </Text>
-          {/* FITUR QR AMBIL: pindai QR pelanggan saat mengambil pesanan */}
-          <Pressable
-            style={styles.scanButton}
-            onPress={() => router.push("/scan")}
-            accessibilityLabel="Scan QR ambil pesanan"
-          >
-            <Ionicons name="qr-code-outline" size={18} color="#14213D" />
-            <Text style={styles.scanText}>Scan QR Ambil</Text>
-          </Pressable>
+          <View style={styles.heroActions}>
+            {/* FITUR QR AMBIL: pindai QR pelanggan saat mengambil pesanan */}
+            <Pressable
+              style={styles.scanButton}
+              onPress={() => router.push("/scan")}
+              accessibilityLabel="Scan QR ambil pesanan"
+            >
+              <Ionicons name="qr-code-outline" size={18} color="#14213D" />
+              <Text style={styles.scanText}>Scan QR Ambil</Text>
+            </Pressable>
+            {/* FITUR PENGATURAN TOKO: atur kecepatan cetak (perkiraan antrean) */}
+            <Pressable
+              style={[styles.scanButton, styles.shopButton]}
+              onPress={() => router.push("/shop-settings")}
+              accessibilityLabel="Pengaturan toko"
+            >
+              <Ionicons name="storefront-outline" size={18} color="#FFFFFF" />
+              <Text style={[styles.scanText, { color: "#FFFFFF" }]}>
+                Atur Toko
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         {/* ---------- STATISTIK (bisa ditekan untuk filter) ---------- */}
@@ -281,6 +294,8 @@ export default function AdminDashboard() {
                   <GlassFill />
                   <View style={styles.orderHead}>
                     <Text style={[styles.orderCode, { color: c.muted }]}>
+                      {/* FITUR ANTREAN: nomor antrean harian */}
+                      {order.queueNo ? `#${order.queueNo} · ` : ""}
                       {order.code} · {formatOrderTime(order.createdAt)}
                     </Text>
                     <Text
@@ -440,13 +455,19 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   heroEmail: { fontSize: 12, marginTop: 2 },
-  // FITUR QR AMBIL: tombol Scan QR di hero
+  // FITUR QR AMBIL & PENGATURAN TOKO: tombol di hero
+  heroActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 14,
+    flexWrap: "wrap",
+  },
+  shopButton: { backgroundColor: "rgba(255,255,255,0.16)" },
   scanButton: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 8,
-    marginTop: 14,
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 14,

@@ -65,6 +65,11 @@ function RootNavigator() {
         <Stack.Screen name="settings" options={{ title: "Pengaturan" }} />
         {/* FITUR QR AMBIL: admin memindai QR pelanggan */}
         <Stack.Screen name="scan" options={{ title: "Scan QR Ambil" }} />
+        {/* FITUR PENGATURAN TOKO: admin mengatur kecepatan cetak */}
+        <Stack.Screen
+          name="shop-settings"
+          options={{ title: "Pengaturan Toko" }}
+        />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 
