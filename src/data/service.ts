@@ -44,6 +44,8 @@ export interface Order {
   unitPrice?: number; // FITUR OPSI CETAK: harga per lembar setelah opsi
   queueNo?: number; // FITUR ANTREAN: nomor antrean harian, contoh 12
   estMinutes?: number; // FITUR ANTREAN: perkiraan lama pengerjaan (menit)
+  notes?: string; // FITUR CATATAN: pesan pelanggan untuk admin, contoh "Halaman 3-10 saja"
+  printSelection?: Record<string, string>; // FITUR PESAN ULANG: id opsi yang dipilih, contoh { paper: "a4" }
   discount?: number; // opsional: potongan dari kode promo
   voucherCode?: string; // opsional: kode promo yang dipakai
   attachment?: Attachment; // MODUL 5: file yang akan dicetak

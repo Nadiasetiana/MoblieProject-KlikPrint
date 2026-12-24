@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -48,31 +48,45 @@ const PRINTABLE_TYPES = [
 const PHOTO_SERVICE_ID = "2"; // id layanan "Cetak Foto" di data/service.ts
 
 const SOURCE_LABEL = { dokumen: "Dokumen", kamera: "Kamera", galeri: "Galeri" };
+const NOTES_MAX = 300; // FITUR CATATAN: sama dengan batas di supabase-notes-reorder.sql
 
 // FITUR BARU: form Buat Pesanan
 export default function NewOrderPage() {
   const router = useRouter();
   // serviceId dikirim dari kartu layanan di Home (opsional)
-  const params = useLocalSearchParams<{ serviceId?: string }>();
+  // reorderId dikirim dari tombol "Pesan Lagi" di Detail Pesanan (opsional)
+  const params = useLocalSearchParams<{
+    serviceId?: string;
+    reorderId?: string;
+  }>();
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
-  const { addOrder } = useOrders();
+  const { addOrder, orders } = useOrders();
+
+  // FITUR PESAN ULANG: pesanan lama yang dijadikan contoh isian form
+  const source = params.reorderId
+    ? orders.find((o) => o.id === params.reorderId)
+    : undefined;
+  const sourceService = source
+    ? services.find((s) => s.name === source.serviceName)
+    : undefined;
+  const initialService =
+    sourceService ??
+    services.find((s) => s.id === params.serviceId) ??
+    services[0];
 
   // ---------- useState ----------
-  const [title, setTitle] = useState(""); // nama file / judul pesanan
-  const [serviceId, setServiceId] = useState(
-    services.some((s) => s.id === params.serviceId)
-      ? String(params.serviceId)
-      : services[0].id,
-  ); // layanan yang dipilih
-  const [sheets, setSheets] = useState(1); // jumlah lembar
+  const [title, setTitle] = useState(source?.title ?? ""); // nama file / judul pesanan
+  const [serviceId, setServiceId] = useState(initialService.id); // layanan yang dipilih
+  const [sheets, setSheets] = useState(source?.sheets ?? 1); // jumlah lembar
   const [total, setTotal] = useState(0); // total harga
   // FITUR OPSI CETAK: pilihan ukuran / warna / sisi / finishing
-  const [selection, setSelection] = useState<Selection>(() =>
-    defaultSelection(
-      (services.find((s) => s.id === params.serviceId) ?? services[0]).type,
-    ),
-  );
+  const [selection, setSelection] = useState<Selection>(() => ({
+    ...defaultSelection(initialService.type),
+    ...(source?.printSelection ?? {}), // FITUR PESAN ULANG: opsi pesanan lama
+  }));
+  // FITUR CATATAN: pesan untuk admin (opsional)
+  const [notes, setNotes] = useState(source?.notes ?? "");
   const [error, setError] = useState(""); // pesan validasi
   // State untuk fitur Kode Promo
   const [voucherCode, setVoucherCode] = useState("");
@@ -80,7 +94,10 @@ export default function NewOrderPage() {
   const [voucherMessage, setVoucherMessage] = useState("");
   const [checkingVoucher, setCheckingVoucher] = useState(false);
   // MODUL 5: file yang akan dicetak + kamera
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  // FITUR PESAN ULANG: file lama dipakai lagi lewat path di Storage (tidak perlu unggah ulang)
+  const [attachment, setAttachment] = useState<Attachment | null>(
+    source?.attachment?.path ? { ...source.attachment, uri: "" } : null,
+  );
   const [cameraOpen, setCameraOpen] = useState(false);
   const [fileError, setFileError] = useState("");
   // Simpan ke Supabase
@@ -97,7 +114,13 @@ export default function NewOrderPage() {
 
   // ---------- useEffect ----------
   // Ganti layanan -> opsi kembali ke pilihan bawaan layanan tersebut
+  // (dilewati saat pertama dibuka, supaya opsi dari "Pesan Lagi" tidak tertimpa)
+  const firstServiceRun = useRef(true);
   useEffect(() => {
+    if (firstServiceRun.current) {
+      firstServiceRun.current = false;
+      return;
+    }
     setSelection(defaultSelection(selectedService.type));
   }, [serviceId]);
 
@@ -245,6 +268,8 @@ export default function NewOrderPage() {
         sheets,
         printOptions: price.summary, // FITUR OPSI CETAK
         unitPrice: price.unitPrice, // FITUR OPSI CETAK
+        printSelection: selection, // FITUR PESAN ULANG
+        notes, // FITUR CATATAN
         discount: cut,
         voucherCode: usedVoucher?.code,
         attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
@@ -356,7 +381,7 @@ export default function NewOrderPage() {
                   { backgroundColor: c.surfaceAlt, borderColor: c.border },
                 ]}
               >
-                {attachment.mimeType?.startsWith("image/") ? (
+                {attachment.mimeType?.startsWith("image/") && attachment.uri ? (
                   <Image
                     source={{ uri: attachment.uri }}
                     style={styles.thumbnail}
@@ -397,7 +422,7 @@ export default function NewOrderPage() {
                     style={[styles.fileUri, { color: c.muted }]}
                     numberOfLines={1}
                   >
-                    {attachment.uri}
+                    {attachment.uri || "Memakai file dari pesanan sebelumnya"}
                   </Text>
                 </View>
                 <Pressable
@@ -761,6 +786,30 @@ export default function NewOrderPage() {
               {voucherMessage}
             </Text>
           ) : null}
+
+          {/* FITUR CATATAN: pesan untuk admin */}
+          <Text style={[styles.label, { color: c.text }]}>
+            Catatan untuk admin (opsional)
+          </Text>
+          <View>
+            <TextInput
+              style={[inputStyle, styles.notesInput]}
+              placeholder="Contoh: cetak halaman 3-10 saja, sampul warna biru"
+              placeholderTextColor={c.muted}
+              value={notes}
+              onChangeText={(text) => setNotes(text.slice(0, NOTES_MAX))}
+              multiline
+              maxLength={NOTES_MAX}
+            />
+          </View>
+          <Text
+            style={[
+              styles.helper,
+              { color: c.muted, textAlign: "right", marginTop: 4 },
+            ]}
+          >
+            {notes.length}/{NOTES_MAX}
+          </Text>
         </View>
 
         {/* router.back(): batal, kembali ke halaman sebelumnya */}
@@ -997,4 +1046,6 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     gap: 4,
   },
+  // FITUR CATATAN
+  notesInput: { minHeight: 80, textAlignVertical: "top" },
 });
