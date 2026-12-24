@@ -44,6 +44,7 @@ import {
   formatEta,
   type QueueInfo,
 } from "../../services/queueApi";
+import { formatOpenAt } from "../../services/shopSettingsApi"; // FITUR JAM BUKA
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -323,9 +324,22 @@ export default function OrderDetailPage() {
                           : `${queue.ahead} pesanan di depanmu`}
                     </Text>
                     <Text style={[styles.subtitle, { color: c.muted }]}>
-                      Perkiraan selesai {formatEta(queue.waitMinutes)} (
+                      Perkiraan selesai{" "}
+                      {formatEta(queue.waitMinutes, queue.startsAt)} (
                       {formatDuration(queue.waitMinutes)})
                     </Text>
+                    {/* FITUR JAM BUKA: toko tutup -> pengerjaan dimulai saat buka */}
+                    {queue.startsAt.getTime() > Date.now() + 60 * 1000 ? (
+                      <Text
+                        style={[
+                          styles.subtitle,
+                          { color: c.warning, marginTop: 2 },
+                        ]}
+                      >
+                        Toko sedang tutup, dikerjakan mulai{" "}
+                        {formatOpenAt(queue.startsAt)}.
+                      </Text>
+                    ) : null}
                   </>
                 ) : (
                   <Text style={[styles.subtitle, { color: c.muted }]}>

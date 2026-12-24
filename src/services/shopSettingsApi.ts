@@ -1,6 +1,7 @@
 // =====================================================================
-// FITUR: PENGATURAN TOKO (tabel "shop_settings", lihat supabase-shop-settings.sql)
-// Admin mengatur kecepatan cetak -> perkiraan waktu antrean ikut berubah.
+// FITUR: PENGATURAN TOKO (tabel "shop_settings")
+// - Kecepatan cetak -> perkiraan waktu antrean (supabase-shop-settings.sql)
+// - Jam buka toko   -> status buka/tutup (supabase-shop-hours.sql)
 // Semua akun boleh membaca, hanya admin yang boleh menyimpan (dijaga RLS).
 // =====================================================================
 import { supabase } from "../lib/supabase";
@@ -13,6 +14,13 @@ export interface ShopSettings {
   posterMinutes: number; // poster per lembar (menit)
   bindingMinutes: number; // jilid per pesanan (menit)
   laminatingMinutes: number; // laminasi per pesanan (menit)
+  // FITUR JAM BUKA
+  openTime: string; // "08:00"
+  closeTime: string; // "21:00"
+  openDays: number[]; // 1 = Senin ... 7 = Minggu
+  tempClosed: boolean; // tutup sementara (libur mendadak, printer rusak, dll.)
+  acceptWhenClosed: boolean; // tetap terima pesanan saat tutup (dikerjakan saat buka)
+  closedNote: string; // pesan untuk pelanggan saat tutup
 }
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
@@ -23,6 +31,12 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   posterMinutes: 3,
   bindingMinutes: 5,
   laminatingMinutes: 3,
+  openTime: "08:00",
+  closeTime: "21:00",
+  openDays: [1, 2, 3, 4, 5, 6],
+  tempClosed: false,
+  acceptWhenClosed: true,
+  closedNote: "",
 };
 
 interface ShopSettingsRow {
@@ -33,6 +47,12 @@ interface ShopSettingsRow {
   poster_minutes: number;
   binding_minutes: number;
   laminating_minutes: number;
+  open_time?: string; // "08:00:00"
+  close_time?: string;
+  open_days?: number[];
+  temp_closed?: boolean;
+  accept_when_closed?: boolean;
+  closed_note?: string | null;
 }
 
 export async function fetchShopSettings(): Promise<ShopSettings> {
@@ -52,10 +72,18 @@ export async function fetchShopSettings(): Promise<ShopSettings> {
     posterMinutes: row.poster_minutes,
     bindingMinutes: row.binding_minutes,
     laminatingMinutes: row.laminating_minutes,
+    openTime: (row.open_time ?? DEFAULT_SHOP_SETTINGS.openTime).slice(0, 5),
+    closeTime: (row.close_time ?? DEFAULT_SHOP_SETTINGS.closeTime).slice(0, 5),
+    openDays: row.open_days ?? DEFAULT_SHOP_SETTINGS.openDays,
+    tempClosed: row.temp_closed ?? false,
+    acceptWhenClosed: row.accept_when_closed ?? true,
+    closedNote: row.closed_note ?? "",
   };
 }
 
 export async function saveShopSettings(s: ShopSettings): Promise<void> {
+  if (s.closeTime <= s.openTime)
+    throw new Error("Jam tutup harus lebih akhir dari jam buka.");
   const { data, error } = await supabase
     .from("shop_settings")
     .update({
@@ -66,6 +94,12 @@ export async function saveShopSettings(s: ShopSettings): Promise<void> {
       poster_minutes: s.posterMinutes,
       binding_minutes: s.bindingMinutes,
       laminating_minutes: s.laminatingMinutes,
+      open_time: s.openTime,
+      close_time: s.closeTime,
+      open_days: [...s.openDays].sort(),
+      temp_closed: s.tempClosed,
+      accept_when_closed: s.acceptWhenClosed,
+      closed_note: s.closedNote.trim() || null,
       updated_at: new Date().toISOString(),
     })
     .eq("id", 1)
@@ -99,3 +133,51 @@ export function previewMinutes(
     (laminating ? s.laminatingMinutes : 0)
   );
 }
+
+// ---------- FITUR JAM BUKA: status toko saat ini (dihitung server, jam WIB) ----------
+export interface ShopStatus {
+  isOpen: boolean;
+  nextOpenAt: Date | null; // null = tutup sementara (belum tahu kapan buka)
+  openTime: string;
+  closeTime: string;
+  openDays: number[];
+  tempClosed: boolean;
+  acceptWhenClosed: boolean;
+  closedNote: string;
+}
+
+export async function fetchShopStatus(): Promise<ShopStatus | null> {
+  const { data, error } = await supabase.rpc("get_shop_status");
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return {
+    isOpen: !!row.is_open,
+    nextOpenAt: row.next_open_at ? new Date(row.next_open_at) : null,
+    openTime: row.open_time,
+    closeTime: row.close_time,
+    openDays: row.open_days ?? [],
+    tempClosed: !!row.temp_closed,
+    acceptWhenClosed: row.accept_when_closed ?? true,
+    closedNote: row.closed_note ?? "",
+  };
+}
+
+export const DAY_LABELS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]; // index 0 = hari 1 (Senin)
+
+// "08:00" -> "08.00" (format jam Indonesia)
+export const formatClock = (hhmm: string): string => hhmm.replace(":", ".");
+
+// Tanggal -> "hari ini 08.00" / "besok 08.00" / "Senin 08.00"
+export const formatOpenAt = (d: Date): string => {
+  const time = d.toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const today = new Date();
+  const tomorrow = new Date();
+  tomorrow.setDate(today.getDate() + 1);
+  if (d.toDateString() === today.toDateString()) return `hari ini ${time}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `besok ${time}`;
+  return `${d.toLocaleDateString("id-ID", { weekday: "long" })} ${time}`;
+};

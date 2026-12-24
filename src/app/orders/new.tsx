@@ -37,6 +37,11 @@ import {
   getOptionGroups,
   type Selection,
 } from "../../data/printOptions";
+// FITUR JAM BUKA: status toko buka / tutup
+import ShopStatusBanner, {
+  closedMessage,
+  useShopStatus,
+} from "../../components/ShopStatusBanner";
 
 // Jenis file yang boleh dicetak: PDF, Word, dan gambar
 const PRINTABLE_TYPES = [
@@ -62,6 +67,10 @@ export default function NewOrderPage() {
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
   const { addOrder, orders } = useOrders();
+  // FITUR JAM BUKA: kalau toko tutup & admin tidak menerima pesanan saat tutup -> kirim diblokir
+  const shopStatus = useShopStatus();
+  const orderingBlocked =
+    !!shopStatus && !shopStatus.isOpen && !shopStatus.acceptWhenClosed;
 
   // FITUR PESAN ULANG: pesanan lama yang dijadikan contoh isian form
   const source = params.reorderId
@@ -277,10 +286,12 @@ export default function NewOrderPage() {
       // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
       router.replace({ pathname: "/orders/[id]", params: { id: newId } });
     } catch (err) {
-      // FITUR STORAGE: pesan dari unggah file (mis. "File gagal diunggah: ...") ditampilkan apa adanya
+      // FITUR STORAGE & JAM BUKA: pesan dari unggah file / server ditampilkan apa adanya
       const message =
         err instanceof Error &&
-        (err.message.startsWith("File") || err.message.startsWith("Ukuran"))
+        (err.message.startsWith("File") ||
+          err.message.startsWith("Ukuran") ||
+          err.message.startsWith("Toko"))
           ? err.message
           : "";
       setSaveError(
@@ -293,6 +304,11 @@ export default function NewOrderPage() {
   };
 
   const handleSubmit = () => {
+    // FITUR JAM BUKA: dicek juga oleh server (trigger orders_check_shop_open)
+    if (orderingBlocked && shopStatus) {
+      setSaveError(`Toko sedang tutup. ${closedMessage(shopStatus)}`.trim());
+      return;
+    }
     if (title.trim() === "") {
       setError("Nama file / judul pesanan wajib diisi.");
       return;
@@ -358,6 +374,9 @@ export default function NewOrderPage() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
+        {/* ---------- FITUR JAM BUKA: info toko buka / tutup ---------- */}
+        <ShopStatusBanner status={shopStatus} c={c} />
+
         {/* ---------- 1. FILE (MODUL 5) ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
@@ -851,7 +870,7 @@ export default function NewOrderPage() {
           style={[
             styles.submit,
             { backgroundColor: c.primary },
-            (checkingVoucher || saving) && { opacity: 0.6 },
+            (checkingVoucher || saving || orderingBlocked) && { opacity: 0.6 },
           ]}
           onPress={handleSubmit}
           disabled={checkingVoucher || saving}
@@ -861,7 +880,9 @@ export default function NewOrderPage() {
               ? "Mengecek..."
               : saving
                 ? "Mengunggah file..."
-                : "Kirim Pesanan"}
+                : orderingBlocked
+                  ? "Toko Tutup"
+                  : "Kirim Pesanan"}
           </Text>
           {!checkingVoucher && !saving ? (
             <Ionicons name="paper-plane" size={16} color={c.onPrimary} />

@@ -19,11 +19,16 @@ import { useTheme } from "../constants/themecontext";
 // TYPE, INTERFACE, ARRAY OF OBJECTS, CONDITION ada di src/data/service.ts
 import { formatRupiah, services } from "../data/service";
 import { getNextHoliday, type Holiday } from "../services/api";
+// FITUR JAM BUKA: penanda toko buka / tutup di header
+import ShopStatusBanner, {
+  useShopStatus,
+} from "../components/ShopStatusBanner";
 
 export default function Index() {
   const router = useRouter();
   const { darkMode } = useTheme();
   const c = getPalette(darkMode); // semua warna diambil dari design system
+  const shopStatus = useShopStatus(); // FITUR JAM BUKA: status toko (diperbarui tiap menit)
   const {
     orders,
     loading: ordersLoading,
@@ -161,6 +166,8 @@ export default function Index() {
           </View>
 
           <Text style={styles.heroTitle}>Mau cetak apa{"\n"}hari ini?</Text>
+          {/* FITUR JAM BUKA */}
+          <ShopStatusBanner status={shopStatus} c={c} variant="hero" />
 
           {/* TOMBOL UTAMA */}
           <Pressable
