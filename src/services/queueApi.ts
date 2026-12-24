@@ -9,6 +9,7 @@ export interface QueueInfo {
   queueNo: number | null; // nomor antrean hari itu, contoh 12
   ahead: number; // jumlah pesanan aktif yang masuk lebih dulu
   waitMinutes: number; // perkiraan menit sampai pesanan ini selesai dicetak
+  startsAt: Date; // FITUR JAM BUKA: kapan mulai dikerjakan (sekarang, atau jam buka berikutnya)
 }
 
 export async function fetchQueueInfo(
@@ -24,6 +25,7 @@ export async function fetchQueueInfo(
     queueNo: row.queue_no ?? null,
     ahead: row.ahead ?? 0,
     waitMinutes: row.wait_minutes ?? 0,
+    startsAt: row.starts_at ? new Date(row.starts_at) : new Date(),
   };
 }
 
@@ -36,14 +38,21 @@ export const formatDuration = (minutes: number): string => {
   return rest === 0 ? `±${h} jam` : `±${h} jam ${rest} menit`;
 };
 
-// Perkiraan jam selesai dari sekarang: "14.35" atau "Besok, 08.10"
-export const formatEta = (minutes: number): string => {
-  const eta = new Date(Date.now() + minutes * 60 * 1000);
+// Perkiraan jam selesai: "14.35", "Besok, 08.10", atau "Senin, 08.20"
+// (FITUR JAM BUKA: dihitung dari startsAt, jadi saat toko tutup mulai dari jam buka berikutnya)
+export const formatEta = (
+  minutes: number,
+  startsAt: Date = new Date(),
+): string => {
+  const base = Math.max(startsAt.getTime(), Date.now());
+  const eta = new Date(base + minutes * 60 * 1000);
   const time = eta.toLocaleTimeString("id-ID", {
     hour: "2-digit",
     minute: "2-digit",
   });
-  return eta.toDateString() === new Date().toDateString()
-    ? time
-    : `Besok, ${time}`;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  if (eta.toDateString() === new Date().toDateString()) return time;
+  if (eta.toDateString() === tomorrow.toDateString()) return `Besok, ${time}`;
+  return `${eta.toLocaleDateString("id-ID", { weekday: "long" })}, ${time}`;
 };
