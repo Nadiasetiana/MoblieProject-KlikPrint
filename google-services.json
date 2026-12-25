@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "757963721368",
+    "project_id": "klikprint-89835",
+    "storage_bucket": "klikprint-89835.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:757963721368:android:2a176f1fa5c411f5f31eed",
+        "android_client_info": {
+          "package_name": "com.klikprint.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBYf72I7H4_B3lHMxsUJYuCDmwNOVCqyX4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

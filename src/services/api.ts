@@ -185,24 +185,33 @@ export function getNextHoliday(forceRefresh = false): Promise<Holiday> {
   }
 
   const tahun = new Date().getFullYear();
-  return fetch(`${HOLIDAY_URL}/${tahun}`)
-    .then((response) => {
+  const today = hariIni();
+
+  // Ambil daftar libur 1 tahun -> Promise berisi array libur nasional
+  const ambilLibur = (year: number): Promise<HolidayResponse[]> =>
+    fetch(`${HOLIDAY_URL}/${year}`).then((response) => {
       if (!response.ok) {
         return Promise.reject(new Error("Server hari libur sedang bermasalah"));
       }
       return response.json();
-    })
-    .then((data: HolidayResponse[]) => {
+    });
+
+  return ambilLibur(tahun)
+    .then((data) => {
       // Cari libur nasional pertama yang tanggalnya hari ini atau sesudahnya
-      const today = hariIni();
       const next = data.find(
         (item) => item.nationalHoliday && item.date >= today,
       );
-      if (!next) {
-        return Promise.reject(
-          new Error("Tidak ada libur nasional lagi tahun ini"),
+      if (next) return next;
+      // Akhir tahun: libur tahun ini sudah habis -> cari di tahun depan
+      return ambilLibur(tahun + 1).then((nextYear) => {
+        const first = nextYear.find((item) => item.nationalHoliday);
+        return (
+          first ?? Promise.reject(new Error("Belum ada data libur nasional"))
         );
-      }
+      });
+    })
+    .then((next) => {
       // Data API dimasukkan ke Object sesuai interface Holiday
       const holiday: Holiday = {
         name: next.name,

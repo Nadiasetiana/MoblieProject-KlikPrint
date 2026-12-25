@@ -149,10 +149,17 @@ export async function registerForPushNotificationsAsync(
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
     return { token: data, error: null };
   } catch (err) {
-    return {
-      token: null,
-      error: err instanceof Error ? err.message : "Gagal mengambil push token.",
-    };
+    const message = err instanceof Error ? err.message : "";
+    // APK Android butuh Firebase (google-services.json) untuk push dari server.
+    // Tanpa itu, notifikasi lokal (konfirmasi & pengingat) tetap berjalan.
+    if (Platform.OS === "android" && /firebase|fcm/i.test(message)) {
+      return {
+        token: null,
+        error:
+          "Push dari server belum aktif di APK Android (Firebase belum dipasang). Notifikasi lokal tetap jalan.",
+      };
+    }
+    return { token: null, error: message || "Gagal mengambil push token." };
   }
 }
 
