@@ -1,124 +1,342 @@
 import { StyleSheet } from "react-native";
 
-// EXTERNAL STYLE (modul 3.2): style ditulis di file terpisah, lalu di-import ke index.tsx
-export const colors = {
-  purple: "#210a43",
-  pink: "#F48FB1",
-  background: "#EEF0FF",
-  card: "#FFFFFF",
-  textDark: "#0F172A",
-  textGray: "#64748B",
-};
-
+// EXTERNAL STYLE (modul 3.2) – tata letak halaman Home.
+// Warna TIDAK ditulis di sini, tapi diambil dari src/constants/palette.ts
+// supaya light mode & dark mode konsisten.
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background,
   },
-  title: {
-    fontSize: 28,
-    fontWeight: "bold",
-    color: colors.textDark,
-    marginTop: 30,
-    marginBottom: 4,
+  content: {
+    paddingBottom: 32,
   },
-  subtitle: {
+
+  // ---------- HERO (header gelap) ----------
+  hero: {
+    paddingTop: 56,
+    paddingHorizontal: 20,
+    paddingBottom: 56,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: "hidden",
+  },
+  heroBubbleBig: {
+    position: "absolute",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    top: -70,
+    right: -60,
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  heroBubbleSmall: {
+    position: "absolute",
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    bottom: -40,
+    left: -30,
+    backgroundColor: "rgba(255,255,255,0.05)",
+  },
+  heroTop: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
+  avatarText: {
+    color: "#FFFFFF",
+    fontWeight: "800",
+    fontSize: 16,
+  },
+  heroUser: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  heroHello: {
+    color: "#FFFFFF",
+    fontSize: 17,
+    fontWeight: "700",
+  },
+  heroEmail: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.12)",
+    marginLeft: 8,
+  },
+  heroTitle: {
+    color: "#FFFFFF",
+    fontSize: 26,
+    fontWeight: "800",
+    lineHeight: 32,
+    marginTop: 24,
+  },
+  heroSubtitle: {
     fontSize: 14,
-    color: colors.textGray,
-    marginBottom: 16,
+    marginTop: 6,
+    lineHeight: 20,
   },
-  themeButton: {
-    backgroundColor: colors.purple,
-    padding: 12,
-    borderRadius: 12,
+  ctaButton: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    marginBottom: 4,
+    gap: 10,
+    backgroundColor: "#FBF5EA",
+    paddingVertical: 13,
+    paddingLeft: 18,
+    paddingRight: 14,
+    borderRadius: 16,
+    marginTop: 20,
   },
-  themeButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
+  ctaText: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  ctaArrow: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  // ---------- STATISTIK (menumpuk di bawah hero) ----------
+  statsCard: {
+    flexDirection: "row",
+    marginHorizontal: 20,
+    marginTop: -32,
+    borderRadius: 20,
+    paddingVertical: 16,
+  },
+  statItem: {
+    flex: 1,
+    alignItems: "center",
+  },
+  statDivider: {
+    width: 1,
+    marginVertical: 4,
+  },
+  statValue: {
+    fontSize: 22,
+    fontWeight: "800",
+  },
+  statLabel: {
     fontSize: 12,
-    marginLeft: 8,
+    marginTop: 2,
   },
-  content: {
-    padding: 20,
+
+  // ---------- SECTION ----------
+  section: {
+    paddingHorizontal: 20,
+    marginTop: 24,
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: "bold",
-    color: colors.textDark,
-    marginTop: 20,
-    marginBottom: 12,
+    fontWeight: "800",
   },
-  card: {
-    backgroundColor: colors.card,
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    elevation: 3,
-    shadowColor: "#000",
-  },
-  cardBody: {  flex: 1,  },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: colors.textDark,
-  },
-  cardSubtitle: {
+  sectionHint: {
     fontSize: 13,
-    color: colors.textGray,
-    marginTop: 2,
+    fontWeight: "600",
   },
-  cardPrice: {
-    fontSize: 13,
-    fontWeight: "bold",
-    color: colors.pink,
-    marginTop: 4,
-  },
-  badge: {
-    backgroundColor: colors.pink,
-    color: "#068528",
-    fontSize: 11,
-    fontWeight: "bold",
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-    marginLeft: 8,
-    alignSelf: "center",
-  },
-  titleRow: {
+
+  // ---------- AKSI CEPAT ----------
+  quickRow: {
     flexDirection: "row",
+    gap: 12,
+  },
+  quickTile: {
+    flex: 1,
     alignItems: "center",
+    paddingVertical: 14,
+    borderRadius: 18,
+  },
+  quickIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 8,
   },
-  status: {
+  quickLabel: {
     fontSize: 12,
-    fontWeight: "bold",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 5,
-    overflow: "hidden",
+    fontWeight: "700",
+    textAlign: "center",
   },
-  orderTotal: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: colors.textDark,
-    marginTop: 4,
-  },
-  button: {
-    backgroundColor: colors.pink,
+
+  // ---------- PANEL PROMO ----------
+  promoPanel: {
+    borderRadius: 18,
     padding: 14,
+    marginTop: 12,
+  },
+  promoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+  },
+  promoCode: {
+    fontSize: 15,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  promoCopy: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  promoCopyText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+
+  // ---------- BANNER LIBUR ----------
+  banner: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    borderRadius: 18,
+    marginTop: 16,
+  },
+  bannerIcon: {
+    width: 40,
+    height: 40,
     borderRadius: 12,
     alignItems: "center",
-    marginTop: 8,
+    justifyContent: "center",
   },
-  buttonText: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
+  bannerBody: {
+    flex: 1,
+    marginHorizontal: 12,
+  },
+  bannerLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
+  },
+  bannerTitle: {
     fontSize: 15,
+    fontWeight: "700",
+    marginTop: 2,
+  },
+  bannerSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+
+  // ---------- KARTU LAYANAN (geser horizontal) ----------
+  serviceList: {
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  serviceCard: {
+    width: 158,
+    padding: 16,
+    borderRadius: 20,
+  },
+  serviceIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  serviceName: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  serviceDesc: {
+    fontSize: 12,
+    marginTop: 4,
+    lineHeight: 16,
+    minHeight: 32,
+  },
+  servicePrice: {
+    fontSize: 14,
+    fontWeight: "800",
+    marginTop: 10,
+  },
+  serviceUnit: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  badge: {
+    position: "absolute",
+    top: 12,
+    right: 12,
+    fontSize: 10,
+    fontWeight: "800",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
+    overflow: "hidden",
+  },
+
+  // ---------- DAFTAR PESANAN ----------
+  orderCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 14,
+    borderRadius: 18,
+    marginBottom: 10,
+  },
+  orderIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  orderBody: {
+    flex: 1,
+    marginHorizontal: 12,
+  },
+  orderTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  orderMeta: {
+    fontSize: 12,
+    marginTop: 3,
+  },
+  orderRight: {
+    alignItems: "flex-end",
+  },
+  orderPrice: {
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  chip: {
+    fontSize: 11,
+    fontWeight: "800",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 10,
+    overflow: "hidden",
+    marginTop: 6,
   },
 });

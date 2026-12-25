@@ -1,0 +1,140 @@
+import { Ionicons } from "@expo/vector-icons";
+
+// ---------- TYPE & INTERFACE ----------
+export type ServiceType = "dokumen" | "foto" | "poster";
+// menunggu -> dicetak -> siap (siap diambil) -> selesai (sudah diambil), atau dibatalkan
+export type OrderStatus =
+  | "menunggu"
+  | "dicetak"
+  | "siap"
+  | "selesai"
+  | "dibatalkan";
+// MODUL 5: asal file yang akan dicetak
+export type AttachmentSource = "dokumen" | "kamera" | "galeri";
+
+// MODUL 5: file yang dilampirkan ke pesanan (dari document picker, kamera, atau galeri)
+export interface Attachment {
+  name: string; // nama file, contoh "Makalah.pdf"
+  uri: string; // lokasi file di perangkat
+  size?: number; // ukuran dalam byte (kamera tidak memberi ukuran)
+  mimeType?: string; // jenis file, contoh "application/pdf" atau "image/jpeg"
+  source: AttachmentSource;
+}
+
+export interface Service {
+  readonly id: string;
+  name: string;
+  description: string;
+  price: number; // harga per lembar (data dummy)
+  type: ServiceType;
+  icon: keyof typeof Ionicons.glyphMap;
+  badge?: string; // opsional
+}
+
+export interface Order {
+  readonly id: string; // id baris di Supabase (uuid)
+  code?: string; // kode pendek untuk ditampilkan, contoh "KP-3F9A2C"
+  title: string;
+  total: number;
+  status: OrderStatus;
+  serviceName?: string; // opsional: diisi saat pesanan dibuat dari form
+  sheets?: number; // opsional: jumlah lembar
+  discount?: number; // opsional: potongan dari kode promo
+  voucherCode?: string; // opsional: kode promo yang dipakai
+  attachment?: Attachment; // MODUL 5: file yang akan dicetak
+  // Data pemesan (dipakai di tampilan admin)
+  customerName?: string;
+  customerEmail?: string;
+  userId?: string; // MODUL 6: pemilik pesanan (tujuan push notification)
+  createdAt?: string;
+}
+
+// ---------- ARRAY OF OBJECTS ----------
+export const services: Service[] = [
+  {
+    id: "1",
+    name: "Cetak Dokumen",
+    description: "PDF, Word, tugas kuliah",
+    price: 500,
+    type: "dokumen",
+    icon: "document-text-outline",
+    badge: "Populer",
+  },
+  {
+    id: "2",
+    name: "Cetak Foto",
+    description: "Berbagai ukuran foto",
+    price: 500,
+    type: "foto",
+    icon: "image-outline",
+  },
+  {
+    id: "3",
+    name: "Cetak Poster",
+    description: "A3, A2, A1 untuk acara",
+    price: 15000,
+    type: "poster",
+    icon: "easel-outline",
+  },
+];
+
+export const orders: Order[] = [
+  {
+    id: "KP-0021",
+    title: "Laporan Praktikum.pdf",
+    total: 12500,
+    status: "dicetak",
+  },
+  {
+    id: "KP-0020",
+    title: "Poster Acara KKN",
+    total: 45000,
+    status: "menunggu",
+  },
+  { id: "KP-0019", title: "Foto Wisuda (4R)", total: 18000, status: "selesai" },
+];
+
+// ---------- CUSTOM FUNCTION ----------
+export const formatRupiah = (amount: number): string =>
+  "Rp " + amount.toLocaleString("id-ID");
+
+// MODUL 5: 254392 byte -> "248,4 KB"
+export const formatFileSize = (bytes?: number): string => {
+  if (bytes === undefined || bytes === null) return "-";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024)
+    return `${(bytes / 1024).toLocaleString("id-ID", { maximumFractionDigits: 1 })} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`;
+};
+
+// CONDITION: warna badge status
+export const getStatusColor = (status: OrderStatus): string => {
+  if (status === "selesai") return "#84ffaf";
+  else if (status === "siap") return "#c4f1d4";
+  else if (status === "dicetak") return "#95bbee";
+  else if (status === "dibatalkan") return "#fecaca";
+  else return "#faf3d9";
+};
+
+// ADMIN: langkah berikutnya untuk setiap status (null = tidak ada aksi lagi)
+export const getNextStatus = (
+  status: OrderStatus,
+): { next: OrderStatus; label: string } | null => {
+  if (status === "menunggu") return { next: "dicetak", label: "Mulai Cetak" };
+  if (status === "dicetak")
+    return { next: "siap", label: "Tandai Siap Diambil" };
+  if (status === "siap")
+    return { next: "selesai", label: "Konfirmasi Sudah Diambil" };
+  return null;
+};
+
+// "2026-12-07T02:05:00Z" -> "7 Des, 09.05"
+export const formatOrderTime = (iso?: string): string =>
+  iso
+    ? new Date(iso).toLocaleString("id-ID", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "-";

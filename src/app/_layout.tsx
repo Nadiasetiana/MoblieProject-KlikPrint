@@ -1,51 +1,104 @@
-
-import { useEffect } from "react";
 import { Stack, useRouter, useSegments } from "expo-router";
+import { useEffect } from "react";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { AuthProvider, useAuth } from "../constants/authcontext";
+import { NotificationProvider } from "../constants/notificationcontext";
+import { OrderProvider } from "../constants/ordercontext";
+import { getPalette } from "../constants/palette";
+import { ThemeProvider, useTheme } from "../constants/themecontext";
 
-import { ThemeProvider } from "../context/themecontext";
-import {
-  AuthProvider,
-  useAuth,
-} from "../context/AuthContext";
-
+// =====================================================================
+// ROUTE PROTECTION GUARD
+// Mengecek status login setiap kali sesi atau halaman aktif berubah.
+// =====================================================================
 function RootNavigator() {
-  const { user, isLoading } = useAuth();
-  const segments = useSegments() as string[];
+  const { session, isLoading } = useAuth();
+  const segments = useSegments(); // contoh: ["(auth)", "login"] atau ["orders", "new"]
   const router = useRouter();
-
-  // Mengecek apakah pengguna berada di halaman login
-  const inAuthGroup = segments[0] === "(auth)";
+  const { darkMode } = useTheme();
+  const c = getPalette(darkMode);
 
   useEffect(() => {
+    // RULE 1: masih membaca sesi tersimpan -> jangan redirect dulu
     if (isLoading) return;
 
-    if (!user && !inAuthGroup) {
-      router.replace("/(auth)/login" as never);
-    } else if (user && inAuthGroup) {
+    const inAuthGroup = segments[0] === "(auth)";
+
+    if (!session && !inAuthGroup) {
+      // RULE 2 & 4: belum login (atau baru logout) tapi di halaman aplikasi -> ke login
+      router.replace("/login");
+    } else if (session && inAuthGroup) {
+      // RULE 3: sudah login tapi masih di halaman login -> ke Home
       router.replace("/");
     }
-  }, [user, isLoading, inAuthGroup, router]);
-
-  if (isLoading) {
-    return null;
-  }
+  }, [session, isLoading, segments]);
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="index" />
-      <Stack.Screen name="orders/[id]" />
-      <Stack.Screen name="explore" />
-    </Stack>
+    <>
+      {/* Header ikut warna tema, tanpa garis bawah, supaya terlihat modern */}
+      <Stack
+        screenOptions={{
+          headerShown: true,
+          headerStyle: { backgroundColor: c.bg },
+          headerTintColor: c.text,
+          headerTitleStyle: { fontWeight: "800" },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Screen
+          name="index"
+          options={{ title: "KlikPrint", headerShown: false }}
+        />
+        <Stack.Screen name="theme" options={{ title: "Tema" }} />
+        <Stack.Screen
+          name="orders/[id]"
+          options={{ title: "Detail Pesanan" }}
+        />
+        <Stack.Screen
+          name="orders/new"
+          options={{ title: "Buat Pesanan", presentation: "modal" }}
+        />
+        <Stack.Screen name="delivery" options={{ title: "Cek Pengantaran" }} />
+        {/* MODUL 6: Pusat Notifikasi */}
+        <Stack.Screen name="notifications" options={{ title: "Notifikasi" }} />
+        <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
+      </Stack>
+
+      {/* Layar loading selama sesi tersimpan dibaca, supaya tidak berkedip */}
+      {isLoading ? (
+        <View style={[loadingStyles.overlay, { backgroundColor: c.bg }]}>
+          <ActivityIndicator size="large" color={c.primary} />
+        </View>
+      ) : null}
+    </>
   );
 }
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <RootNavigator />
-      </AuthProvider>
-    </ThemeProvider>
+    <AuthProvider>
+      <ThemeProvider>
+        <OrderProvider>
+          {/* MODUL 6: token push + listener notifikasi + perutean saat diketuk */}
+          <NotificationProvider>
+            <RootNavigator />
+          </NotificationProvider>
+        </OrderProvider>
+      </ThemeProvider>
+    </AuthProvider>
   );
 }
+
+const loadingStyles = StyleSheet.create({
+  overlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "#f6f0f4",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
