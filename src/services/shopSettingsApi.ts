@@ -40,7 +40,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   acceptWhenClosed: true,
   closedNote: "",
   paymentInfo:
-    "Transfer ke BCA 1234567890 a.n. KlikPrint, atau DANA/OVO 081234567890.",
+    "Transfer ke BCA 1234567890 a.n. KlikPrint, atau ShopeePay/Gopay 085852167180.",
 };
 
 interface ShopSettingsRow {
