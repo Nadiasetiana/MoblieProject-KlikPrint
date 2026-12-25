@@ -17,11 +17,15 @@ import { useOrders } from "../../constants/ordercontext";
 import { getPalette } from "../../constants/palette";
 import { useTheme } from "../../constants/themecontext";
 import {
+  DELIVERY_PAY_METHOD_LABEL,
   formatFileSize,
   formatRupiah,
-  PAYMENT_METHOD_LABEL,
+  FULFILLMENT_LABEL,
+  paymentMethodLabel,
   services,
   type Attachment,
+  type DeliveryPayMethod,
+  type Fulfillment,
   type PaymentMethod,
 } from "../../data/service";
 import { validateVoucher, type Voucher } from "../../services/api";
@@ -44,6 +48,17 @@ import ShopStatusBanner, {
   closedMessage,
   useShopStatus,
 } from "../../components/ShopStatusBanner";
+// FITUR PENGANTARAN: lokasi GPS pelanggan -> jarak ke toko -> ongkir
+import * as Location from "expo-location";
+import { formatDistance, getShippingByDistance } from "../../services/location";
+import {
+  DEFAULT_SHOP_SETTINGS,
+  deliveryUnavailableMessage,
+  fetchShopSettings,
+  isDeliveryAvailableToday,
+  toDeliveryRates,
+  type ShopSettings,
+} from "../../services/shopSettingsApi";
 
 // Jenis file yang boleh dicetak: PDF, Word, dan gambar
 const PRINTABLE_TYPES = [
@@ -56,15 +71,27 @@ const PHOTO_SERVICE_ID = "2"; // id layanan "Cetak Foto" di data/service.ts
 
 const SOURCE_LABEL = { dokumen: "Dokumen", kamera: "Kamera", galeri: "Galeri" };
 const NOTES_MAX = 300; // FITUR CATATAN: sama dengan batas di supabase-notes-reorder.sql
+const ADDRESS_MAX = 200; // FITUR PENGANTARAN: sama dengan batas di supabase-delivery.sql
+
+// FITUR PENGANTARAN: titik tujuan dari GPS (ongkirnya dihitung dari tarif terbaru admin)
+// inMalang: hasil cek nama daerah (null = nama daerah tidak bisa dibaca, mis. di web)
+type DeliveryPoint = {
+  lat: number;
+  lng: number;
+  place: string;
+  inMalang: boolean | null;
+};
 
 // FITUR BARU: form Buat Pesanan
 export default function NewOrderPage() {
   const router = useRouter();
   // serviceId dikirim dari kartu layanan di Home (opsional)
   // reorderId dikirim dari tombol "Pesan Lagi" di Detail Pesanan (opsional)
+  // fulfillment="antar" dikirim dari halaman Cek Pengantaran (opsional)
   const params = useLocalSearchParams<{
     serviceId?: string;
     reorderId?: string;
+    fulfillment?: string;
   }>();
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
@@ -102,6 +129,31 @@ export default function NewOrderPage() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(
     source?.paymentMethod ?? "tunai",
   );
+  // FITUR PENGANTARAN: ambil di toko / antar ke lokasi pelanggan
+  const [fulfillment, setFulfillment] = useState<Fulfillment>(
+    source?.fulfillment ?? (params.fulfillment === "antar" ? "antar" : "ambil"),
+  );
+  const [deliveryPoint, setDeliveryPoint] = useState<DeliveryPoint | null>(
+    () =>
+      source?.deliveryLat != null && source?.deliveryLng != null
+        ? {
+            lat: source.deliveryLat,
+            lng: source.deliveryLng,
+            place: "Lokasi dari pesanan sebelumnya",
+            inMalang: true,
+          }
+        : null,
+  );
+  const [deliveryPayMethod, setDeliveryPayMethod] = useState<DeliveryPayMethod>(
+    source?.deliveryPayMethod ?? "tunai",
+  );
+  // Pengaturan toko: tarif ongkir, jangkauan, jadwal kurir, QRIS (diatur admin)
+  const [shop, setShop] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    source?.deliveryAddress ?? "",
+  );
+  const [locating, setLocating] = useState(false);
+  const [deliveryError, setDeliveryError] = useState("");
   const [error, setError] = useState(""); // pesan validasi
   // State untuk fitur Kode Promo
   const [voucherCode, setVoucherCode] = useState("");
@@ -126,6 +178,19 @@ export default function NewOrderPage() {
   const price = calculatePrice(selectedService, selection, sheets);
   const subtotal = price.subtotal;
   const discount = voucher ? Math.round((subtotal * voucher.percent) / 100) : 0;
+  // FITUR PENGANTARAN: ongkir dihitung dari titik GPS + tarif admin, DIBAYAR TERPISAH (tidak masuk total cetak)
+  const courierToday = isDeliveryAvailableToday(shop);
+  const shipping = deliveryPoint
+    ? getShippingByDistance(
+        deliveryPoint.lat,
+        deliveryPoint.lng,
+        toDeliveryRates(shop),
+      )
+    : null;
+  const deliverable =
+    !!shipping?.deliverable && deliveryPoint?.inMalang !== false;
+  const deliveryFee =
+    fulfillment === "antar" && deliverable && shipping ? shipping.cost : 0;
 
   // ---------- useEffect ----------
   // Ganti layanan -> opsi kembali ke pilihan bawaan layanan tersebut
@@ -139,13 +204,93 @@ export default function NewOrderPage() {
     setSelection(defaultSelection(selectedService.type));
   }, [serviceId]);
 
-  // Total dihitung ulang setiap kali layanan, opsi, jumlah lembar, atau promo berubah
+  // Total dihitung ulang setiap kali layanan, opsi, jumlah lembar, promo, atau ongkir berubah
   useEffect(() => {
     const service = services.find((s) => s.id === serviceId) ?? services[0];
     const { subtotal: priceNow } = calculatePrice(service, selection, sheets);
     const cut = voucher ? Math.round((priceNow * voucher.percent) / 100) : 0;
-    setTotal(priceNow - cut);
+    setTotal(priceNow - cut); // ongkir tidak ikut, punya tagihan sendiri
   }, [serviceId, selection, sheets, voucher]);
+
+  // FITUR PENGANTARAN: ambil pengaturan toko terbaru (tarif & jadwal kurir)
+  useEffect(() => {
+    fetchShopSettings()
+      .then(setShop)
+      .catch(() => {});
+  }, []);
+
+  // FITUR PENGANTARAN: ambil lokasi GPS (expo-location) lalu hitung jarak & ongkir
+  const handleUseMyLocation = async () => {
+    setLocating(true);
+    setDeliveryError("");
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setDeliveryError(
+          "Izin lokasi ditolak. Aktifkan izin lokasi untuk memakai pengantaran.",
+        );
+        return;
+      }
+      const current = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      const { latitude, longitude } = current.coords;
+      // Nama daerah untuk cek "area Malang" (boleh gagal, mis. di web -> cukup cek jarak)
+      let place = "";
+      let inMalang: boolean | null = null;
+      try {
+        const [p] = await Location.reverseGeocodeAsync(current.coords);
+        if (p) {
+          place = [p.street, p.district, p.city ?? p.subregion]
+            .filter(Boolean)
+            .join(", ");
+          const area = [p.city, p.subregion, p.region, p.district]
+            .filter(Boolean)
+            .join(" ");
+          inMalang = area ? /malang/i.test(area) : null;
+        }
+      } catch {
+        place = "";
+      }
+      const result = getShippingByDistance(
+        latitude,
+        longitude,
+        toDeliveryRates(shop),
+      );
+      setDeliveryPoint({
+        lat: latitude,
+        lng: longitude,
+        place: place || "Lokasimu saat ini",
+        inMalang,
+      });
+      if (inMalang === false) {
+        setDeliveryError(
+          "Lokasimu di luar area Malang. Pengantaran khusus area Malang, silakan pilih ambil di toko.",
+        );
+      } else if (!result.deliverable) {
+        setDeliveryError(
+          `Lokasimu ${formatDistance(result.distanceKm)} dari toko. Pengantaran hanya sampai ${shop.deliveryMaxKm} km, silakan pilih ambil di toko.`,
+        );
+      }
+    } catch {
+      setDeliveryError(
+        "Gagal mengambil lokasi. Pastikan GPS / Location Services menyala.",
+      );
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const chooseFulfillment = (next: Fulfillment) => {
+    if (next === "antar" && !courierToday) {
+      setDeliveryError(deliveryUnavailableMessage(shop));
+      return;
+    }
+    setFulfillment(next);
+    setDeliveryError("");
+    // Pertama kali memilih "antar" -> langsung minta lokasi
+    if (next === "antar" && !deliveryPoint && !locating) handleUseMyLocation();
+  };
 
   const chooseOption = (groupKey: string, choiceId: string) =>
     setSelection((prev) => ({ ...prev, [groupKey]: choiceId }));
@@ -278,7 +423,7 @@ export default function NewOrderPage() {
     try {
       const newId = await addOrder({
         title: title.trim(),
-        total: subtotal - cut,
+        total: subtotal - cut, // ongkir ditagih terpisah
         serviceName: selectedService.name,
         sheets,
         printOptions: price.summary, // FITUR OPSI CETAK
@@ -286,6 +431,13 @@ export default function NewOrderPage() {
         printSelection: selection, // FITUR PESAN ULANG
         notes, // FITUR CATATAN
         paymentMethod, // FITUR PEMBAYARAN
+        // FITUR PENGANTARAN
+        fulfillment,
+        deliveryPayMethod,
+        deliveryAddress:
+          fulfillment === "antar" ? deliveryAddress.trim() : undefined,
+        deliveryLat: fulfillment === "antar" ? deliveryPoint?.lat : undefined,
+        deliveryLng: fulfillment === "antar" ? deliveryPoint?.lng : undefined,
         discount: cut,
         voucherCode: usedVoucher?.code,
         attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
@@ -293,12 +445,12 @@ export default function NewOrderPage() {
       // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
       router.replace({ pathname: "/orders/[id]", params: { id: newId } });
     } catch (err) {
-      // FITUR STORAGE & JAM BUKA: pesan dari unggah file / server ditampilkan apa adanya
+      // FITUR STORAGE: pesan dari unggah file (mis. "File gagal diunggah: ...") ditampilkan apa adanya
       const message =
         err instanceof Error &&
-        (err.message.startsWith("File") ||
-          err.message.startsWith("Ukuran") ||
-          err.message.startsWith("Toko"))
+        ["File", "Ukuran", "Toko", "Lokasi", "Alamat", "Pengantaran"].some(
+          (w) => err.message.startsWith(w),
+        )
           ? err.message
           : "";
       setSaveError(
@@ -324,6 +476,31 @@ export default function NewOrderPage() {
     if (!attachment) {
       setFileError("Lampirkan file atau foto yang mau dicetak.");
       return;
+    }
+    // FITUR PENGANTARAN: pesanan antar butuh lokasi terjangkau + detail alamat
+    if (fulfillment === "antar") {
+      if (!courierToday) {
+        setDeliveryError(deliveryUnavailableMessage(shop));
+        return;
+      }
+      if (!deliveryPoint) {
+        setDeliveryError(
+          'Ambil lokasimu dulu dengan tombol "Pakai Lokasi Saya".',
+        );
+        return;
+      }
+      if (!deliverable) {
+        setDeliveryError(
+          `Lokasimu di luar area pengantaran Malang (maks. ${shop.deliveryMaxKm} km dari toko).`,
+        );
+        return;
+      }
+      if (deliveryAddress.trim() === "") {
+        setDeliveryError(
+          "Isi detail alamat supaya kurir mudah menemukan lokasimu.",
+        );
+        return;
+      }
     }
     // Kode promo sudah diketik tapi belum ditekan "Pakai" -> dicek otomatis dulu
     if (voucherCode.trim() !== "" && !voucher) {
@@ -838,13 +1015,215 @@ export default function NewOrderPage() {
           </Text>
         </View>
 
-        {/* ---------- 5. PEMBAYARAN (FITUR PEMBAYARAN) ---------- */}
+        {/* ---------- 5. PENGAMBILAN (FITUR PENGANTARAN) ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
           <View style={styles.stepHeader}>
             <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
               <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>
                 5
+              </Text>
+            </View>
+            <Text style={[styles.stepTitle, { color: c.text }]}>
+              Pengambilan
+            </Text>
+          </View>
+          <View style={styles.serviceRow}>
+            {(["ambil", "antar"] as Fulfillment[]).map((f) => {
+              const active = fulfillment === f;
+              const unavailable = f === "antar" && !courierToday;
+              return (
+                <Pressable
+                  key={f}
+                  style={[
+                    styles.serviceTile,
+                    {
+                      borderColor: active ? c.primary : c.border,
+                      backgroundColor: active ? c.primarySoft : c.surface,
+                    },
+                    unavailable && { opacity: 0.5 },
+                  ]}
+                  onPress={() => chooseFulfillment(f)}
+                >
+                  <Ionicons
+                    name={
+                      f === "ambil" ? "storefront-outline" : "bicycle-outline"
+                    }
+                    size={24}
+                    color={active ? c.primary : c.muted}
+                  />
+                  <Text style={[styles.serviceName, { color: c.text }]}>
+                    {FULFILLMENT_LABEL[f]}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.servicePrice,
+                      { color: unavailable ? c.danger : c.muted },
+                    ]}
+                  >
+                    {f === "ambil"
+                      ? "Gratis"
+                      : unavailable
+                        ? "Kurir libur hari ini"
+                        : "Khusus area Malang"}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {fulfillment === "ambil" ? (
+            <Text style={[styles.helper, { color: c.muted }]}>
+              Ambil di Toko KlikPrint ({shop.storeAddress}) dengan menunjukkan
+              QR saat pesanan siap.
+            </Text>
+          ) : (
+            <>
+              {/* Hasil lokasi: jarak + ongkir */}
+              {deliveryPoint && shipping ? (
+                <View
+                  style={[
+                    styles.locationBox,
+                    {
+                      backgroundColor: c.surfaceAlt,
+                      borderColor: deliverable ? c.border : c.danger,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="location"
+                    size={22}
+                    color={deliverable ? c.primary : c.danger}
+                  />
+                  <View style={{ flex: 1, marginLeft: 10 }}>
+                    <Text
+                      style={[styles.rowLabel, { color: c.text }]}
+                      numberOfLines={2}
+                    >
+                      {deliveryPoint.place}
+                    </Text>
+                    <Text style={[styles.fileMeta, { color: c.muted }]}>
+                      {formatDistance(shipping.distanceKm)} dari toko
+                      {deliverable
+                        ? ` · ${shipping.estimate}`
+                        : " · di luar area"}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.rowLabel,
+                      { color: deliverable ? c.primary : c.danger },
+                    ]}
+                  >
+                    {deliverable ? formatRupiah(shipping.cost) : "-"}
+                  </Text>
+                </View>
+              ) : null}
+              <Pressable
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: c.primarySoft,
+                    alignSelf: "flex-start",
+                    marginTop: 12,
+                  },
+                ]}
+                onPress={handleUseMyLocation}
+                disabled={locating}
+              >
+                {locating ? (
+                  <ActivityIndicator size="small" color={c.primary} />
+                ) : (
+                  <Ionicons name="navigate" size={16} color={c.primary} />
+                )}
+                <Text style={[styles.chipText, { color: c.primary }]}>
+                  {locating
+                    ? "Mencari lokasi..."
+                    : deliveryPoint
+                      ? "Perbarui Lokasi"
+                      : "Pakai Lokasi Saya"}
+                </Text>
+              </Pressable>
+
+              <Text style={[styles.label, { color: c.text }]}>
+                Detail alamat
+              </Text>
+              <View>
+                <TextInput
+                  style={[inputStyle, styles.notesInput, { minHeight: 64 }]}
+                  placeholder="Contoh: Kos Melati no. 5, pagar hijau, dekat masjid"
+                  placeholderTextColor={c.muted}
+                  value={deliveryAddress}
+                  onChangeText={(text) =>
+                    setDeliveryAddress(text.slice(0, ADDRESS_MAX))
+                  }
+                  multiline
+                  maxLength={ADDRESS_MAX}
+                />
+              </View>
+              <Text style={[styles.helper, { color: c.muted }]}>
+                Ongkir: {formatRupiah(shop.deliveryBaseFee)} +{" "}
+                {formatRupiah(shop.deliveryStepFee)} tiap {shop.deliveryStepM}{" "}
+                m, maks. {shop.deliveryMaxKm} km dari toko (area Malang).
+              </Text>
+
+              {/* Ongkir punya pembayaran sendiri, terpisah dari biaya cetak */}
+              <Text style={[styles.label, { color: c.text }]}>
+                Bayar ongkir (terpisah dari biaya cetak)
+              </Text>
+              <View style={styles.serviceRow}>
+                {(["tunai", "qris"] as DeliveryPayMethod[]).map((m) => {
+                  const active = deliveryPayMethod === m;
+                  return (
+                    <Pressable
+                      key={m}
+                      style={[
+                        styles.serviceTile,
+                        {
+                          borderColor: active ? c.primary : c.border,
+                          backgroundColor: active ? c.primarySoft : c.surface,
+                        },
+                      ]}
+                      onPress={() => setDeliveryPayMethod(m)}
+                    >
+                      <Ionicons
+                        name={
+                          m === "tunai" ? "cash-outline" : "qr-code-outline"
+                        }
+                        size={22}
+                        color={active ? c.primary : c.muted}
+                      />
+                      <Text style={[styles.serviceName, { color: c.text }]}>
+                        {DELIVERY_PAY_METHOD_LABEL[m]}
+                      </Text>
+                      <Text style={[styles.servicePrice, { color: c.muted }]}>
+                        {deliveryFee > 0 ? formatRupiah(deliveryFee) : "-"}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[styles.helper, { color: c.muted }]}>
+                {deliveryPayMethod === "qris"
+                  ? "QRIS toko muncul di Detail Pesanan. Scan, bayar ongkirnya, lalu unggah buktinya."
+                  : "Bayar ongkir tunai ke kurir saat pesanan sampai."}
+              </Text>
+            </>
+          )}
+          {deliveryError ? (
+            <Text style={[styles.errorText, { color: c.danger }]}>
+              {deliveryError}
+            </Text>
+          ) : null}
+        </View>
+
+        {/* ---------- 6. PEMBAYARAN (FITUR PEMBAYARAN) ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.stepHeader}>
+            <View style={[styles.stepBadge, { backgroundColor: c.primary }]}>
+              <Text style={[styles.stepBadgeText, { color: c.onPrimary }]}>
+                6
               </Text>
             </View>
             <Text style={[styles.stepTitle, { color: c.text }]}>
@@ -874,7 +1253,7 @@ export default function NewOrderPage() {
                     color={active ? c.primary : c.muted}
                   />
                   <Text style={[styles.serviceName, { color: c.text }]}>
-                    {PAYMENT_METHOD_LABEL[m]}
+                    {paymentMethodLabel(m, fulfillment)}
                   </Text>
                 </Pressable>
               );
@@ -882,7 +1261,9 @@ export default function NewOrderPage() {
           </View>
           <Text style={[styles.helper, { color: c.muted }]}>
             {paymentMethod === "tunai"
-              ? "Bayar langsung di kasir saat mengambil pesanan."
+              ? fulfillment === "antar"
+                ? "Bayar tunai ke kurir saat pesanan sampai."
+                : "Bayar langsung di kasir saat mengambil pesanan."
               : "Info rekening muncul di Detail Pesanan. Setelah transfer, unggah foto buktinya di sana."}
           </Text>
         </View>
@@ -916,6 +1297,9 @@ export default function NewOrderPage() {
             >
               {selectedService.name} × {sheets}
               {price.summary ? ` · ${price.summary}` : ""}
+              {fulfillment === "antar"
+                ? ` · ongkir ${deliveryFee > 0 ? formatRupiah(deliveryFee) : "-"} terpisah`
+                : ""}
             </Text>
           )}
           <Text style={[styles.totalText, { color: c.text }]}>
@@ -1125,4 +1509,13 @@ const styles = StyleSheet.create({
   },
   // FITUR CATATAN
   notesInput: { minHeight: 80, textAlignVertical: "top" },
+  // FITUR PENGANTARAN
+  locationBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginTop: 12,
+  },
 });

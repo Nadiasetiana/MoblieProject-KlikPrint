@@ -9,24 +9,24 @@ import * as ImagePicker from "expo-image-picker";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    Pressable,
-    StyleSheet,
-    Text,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { useAuth } from "../constants/authcontext";
 import { useOrders } from "../constants/ordercontext";
 import type { Palette } from "../constants/palette";
 import {
-    formatOrderTime,
-    formatRupiah,
-    PAYMENT_METHOD_LABEL,
-    PAYMENT_STATUS_LABEL,
-    type Order,
-    type PaymentStatus,
+  formatOrderTime,
+  formatRupiah,
+  PAYMENT_STATUS_LABEL,
+  paymentMethodLabel,
+  type Order,
+  type PaymentStatus,
 } from "../data/service";
 import { submitPaymentProof, updatePaymentStatus } from "../services/orderApi";
 import { fetchShopSettings } from "../services/shopSettingsApi";
@@ -157,7 +157,7 @@ export default function PaymentCard({ order, isAdmin, c }: Props) {
       <View style={styles.row}>
         <Text style={[styles.label, { color: c.muted }]}>Metode</Text>
         <Text style={[styles.value, { color: c.text }]}>
-          {PAYMENT_METHOD_LABEL[method]}
+          {paymentMethodLabel(method, order.fulfillment)}
         </Text>
       </View>
       <View style={styles.row}>
@@ -179,7 +179,9 @@ export default function PaymentCard({ order, isAdmin, c }: Props) {
       {!isAdmin && status !== "lunas" ? (
         method === "tunai" ? (
           <Text style={[styles.hint, { color: c.muted }]}>
-            Bayar tunai di kasir saat mengambil pesanan.
+            {order.fulfillment === "antar"
+              ? "Bayar tunai ke kurir saat pesanan sampai."
+              : "Bayar tunai di kasir saat mengambil pesanan."}
           </Text>
         ) : (
           <View style={[styles.infoBox, { backgroundColor: c.primarySoft }]}>

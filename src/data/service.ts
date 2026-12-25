@@ -16,6 +16,10 @@ export type PaymentStatus =
   | "menunggu_verifikasi"
   | "lunas"
   | "ditolak";
+// FITUR PENGANTARAN: ambil sendiri di toko / diantar kurir toko
+export type Fulfillment = "ambil" | "antar";
+// FITUR PENGANTARAN: ongkir dibayar terpisah, tunai ke kurir atau scan QRIS toko
+export type DeliveryPayMethod = "tunai" | "qris";
 // MODUL 5: asal file yang akan dicetak
 export type AttachmentSource = "dokumen" | "kamera" | "galeri";
 
@@ -58,6 +62,16 @@ export interface Order {
   paymentProofPath?: string; // FITUR PEMBAYARAN: foto bukti transfer di Storage
   paymentNote?: string; // FITUR PEMBAYARAN: alasan bukti ditolak
   paidAt?: string; // FITUR PEMBAYARAN: waktu ditandai lunas
+  fulfillment?: Fulfillment; // FITUR PENGANTARAN: "ambil" (bawaan) atau "antar"
+  deliveryFee?: number; // FITUR PENGANTARAN: ongkir (dihitung ulang oleh server)
+  deliveryDistanceKm?: number; // FITUR PENGANTARAN: jarak dari toko (km)
+  deliveryAddress?: string; // FITUR PENGANTARAN: detail alamat dari pelanggan
+  deliveryLat?: number; // FITUR PENGANTARAN: titik GPS tujuan
+  deliveryLng?: number;
+  deliveryPayMethod?: DeliveryPayMethod; // FITUR PENGANTARAN: cara bayar ongkir
+  deliveryPayStatus?: PaymentStatus; // FITUR PENGANTARAN: status bayar ongkir (terpisah)
+  deliveryProofPath?: string; // FITUR PENGANTARAN: bukti bayar ongkir di Storage
+  deliveryPaidAt?: string;
   discount?: number; // opsional: potongan dari kode promo
   voucherCode?: string; // opsional: kode promo yang dipakai
   attachment?: Attachment; // MODUL 5: file yang akan dicetak
@@ -111,22 +125,49 @@ export const formatFileSize = (bytes?: number): string => {
 };
 
 // ADMIN: langkah berikutnya untuk setiap status (null = tidak ada aksi lagi)
+// FITUR PENGANTARAN: untuk pesanan "antar", status "siap" berarti sedang diantar kurir
 export const getNextStatus = (
   status: OrderStatus,
+  fulfillment: Fulfillment = "ambil",
 ): { next: OrderStatus; label: string } | null => {
+  const antar = fulfillment === "antar";
   if (status === "menunggu") return { next: "dicetak", label: "Mulai Cetak" };
   if (status === "dicetak")
-    return { next: "siap", label: "Tandai Siap Diambil" };
+    return {
+      next: "siap",
+      label: antar ? "Antar Sekarang" : "Tandai Siap Diambil",
+    };
   if (status === "siap")
-    return { next: "selesai", label: "Konfirmasi Sudah Diambil" };
+    return {
+      next: "selesai",
+      label: antar ? "Konfirmasi Sudah Sampai" : "Konfirmasi Sudah Diambil",
+    };
   return null;
 };
 
-// FITUR PEMBAYARAN: label metode & status pembayaran
+// FITUR PENGANTARAN: label cara terima pesanan
+export const FULFILLMENT_LABEL: Record<Fulfillment, string> = {
+  ambil: "Ambil di toko",
+  antar: "Antar ke lokasi",
+};
+export const DELIVERY_PAY_METHOD_LABEL: Record<DeliveryPayMethod, string> = {
+  tunai: "Tunai ke kurir",
+  qris: "Scan QRIS",
+};
+
+// FITUR PEMBAYARAN: label & warna status pembayaran
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   tunai: "Tunai di kasir",
   transfer: "Transfer / e-wallet",
 };
+// FITUR PENGANTARAN: tunai pada pesanan antar dibayar ke kurir
+export const paymentMethodLabel = (
+  method: PaymentMethod,
+  fulfillment: Fulfillment = "ambil",
+): string =>
+  method === "tunai" && fulfillment === "antar"
+    ? "Tunai ke kurir"
+    : PAYMENT_METHOD_LABEL[method];
 export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
   belum_bayar: "Belum bayar",
   menunggu_verifikasi: "Menunggu verifikasi",

@@ -3,39 +3,48 @@
 // 1. Jam buka toko   -> status buka/tutup di aplikasi pelanggan
 // 2. Info pembayaran -> rekening / e-wallet untuk pelanggan yang transfer
 // 3. Kecepatan cetak -> perkiraan selesai di kartu antrean pelanggan
+// 4. Pengantaran     -> lokasi toko, kurir tersedia/tidak, tarif ongkir, QRIS
 // =====================================================================
-import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
+// FITUR PENGANTARAN: lokasi toko dari GPS & gambar QRIS dari galeri
+import { Ionicons } from "@expo/vector-icons";
+import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
+import { useRouter } from "expo-router";
 import { GlassBackground, GlassFill } from "../components/Glass";
 import ShopStatusBanner, {
-    useShopStatus,
+  useShopStatus,
 } from "../components/ShopStatusBanner";
 import TimeStepper from "../components/TimeStepper";
 import { useOrders } from "../constants/ordercontext";
 import { getPalette, type Palette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
+import { formatRupiah } from "../data/service";
+import { deliveryFeeForKm } from "../services/location";
 import { formatDuration } from "../services/queueApi";
 import {
-    DAY_LABELS,
-    DEFAULT_SHOP_SETTINGS,
-    fetchShopSettings,
-    fetchShopStatus,
-    previewMinutes,
-    saveShopSettings,
-    type ShopSettings,
-    type ShopStatus,
+  DAY_LABELS,
+  DEFAULT_SHOP_SETTINGS,
+  fetchShopSettings,
+  fetchShopStatus,
+  previewMinutes,
+  saveShopSettings,
+  type ShopSettings,
+  type ShopStatus,
 } from "../services/shopSettingsApi";
+import { uploadShopAsset } from "../services/storageApi";
 
 // Kunci pengaturan yang berupa angka menit/detik (untuk tombol - angka +)
 type NumberKey =
@@ -170,6 +179,47 @@ function NumberStepper({
   );
 }
 
+// FITUR PENGANTARAN: tombol - angka + untuk tarif & jarak
+function ValueStepper({
+  value,
+  onChange,
+  step,
+  min,
+  max,
+  format,
+  c,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  step: number;
+  min: number;
+  max: number;
+  format: (v: number) => string;
+  c: Palette;
+}) {
+  const change = (delta: number) =>
+    onChange(Math.min(max, Math.max(min, value + delta)));
+  return (
+    <View style={[styles.stepper, { backgroundColor: c.surfaceAlt }]}>
+      <Pressable
+        style={[styles.stepButton, { backgroundColor: c.surface }]}
+        onPress={() => change(-step)}
+      >
+        <Ionicons name="remove" size={16} color={c.text} />
+      </Pressable>
+      <Text style={[styles.stepValue, { color: c.text, minWidth: 84 }]}>
+        {format(value)}
+      </Text>
+      <Pressable
+        style={[styles.stepButton, { backgroundColor: c.primary }]}
+        onPress={() => change(step)}
+      >
+        <Ionicons name="add" size={16} color={c.onPrimary} />
+      </Pressable>
+    </View>
+  );
+}
+
 export default function ShopSettingsPage() {
   const router = useRouter();
   const { darkMode } = useTheme();
@@ -185,6 +235,10 @@ export default function ShopSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  // FITUR PENGANTARAN
+  const [locating, setLocating] = useState(false);
+  const [uploadingQris, setUploadingQris] = useState(false);
+  const [coordText, setCoordText] = useState("");
 
   useEffect(() => {
     fetchShopSettings()
@@ -213,7 +267,7 @@ export default function ShopSettingsPage() {
       await saveShopSettings(settings);
       setIsError(false);
       setMessage(
-        "Tersimpan. Status toko & perkiraan antrean pelanggan langsung memakai pengaturan baru.",
+        "Tersimpan. Status toko, antrean, dan pengantaran pelanggan langsung memakai pengaturan baru.",
       );
       fetchShopStatus()
         .then(setSavedStatus)
@@ -225,6 +279,94 @@ export default function ShopSettingsPage() {
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  // FITUR PENGANTARAN: pakai posisi HP admin saat ini sebagai lokasi toko
+  const takeStoreFromCurrentLocation = async () => {
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          "Izin ditolak",
+          "Izinkan akses lokasi untuk mengambil titik toko.",
+        );
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      update("storeLat", Number(pos.coords.latitude.toFixed(6)));
+      update("storeLng", Number(pos.coords.longitude.toFixed(6)));
+    } catch {
+      Alert.alert("Gagal", "Lokasi tidak bisa diambil. Pastikan GPS menyala.");
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // "-7.9010, 112.6090" (salin dari Google Maps) -> titik toko
+  const applyCoordText = () => {
+    const match = coordText.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+    if (!match) {
+      Alert.alert(
+        "Format salah",
+        "Tempel koordinat seperti: -7.9010, 112.6090",
+      );
+      return;
+    }
+    const lat = Number(match[1]);
+    const lng = Number(match[2]);
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      Alert.alert(
+        "Koordinat tidak valid",
+        "Periksa lagi angka latitude dan longitude.",
+      );
+      return;
+    }
+    update("storeLat", lat);
+    update("storeLng", lng);
+    setCoordText("");
+  };
+
+  // FITUR PENGANTARAN: unggah gambar QRIS toko (dipakai pelanggan untuk bayar ongkir)
+  const pickQris = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert(
+        "Izin ditolak",
+        "Izinkan akses galeri untuk memilih gambar QRIS.",
+      );
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      quality: 1,
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const photo = result.assets[0];
+    setUploadingQris(true);
+    try {
+      const url = await uploadShopAsset({
+        name: photo.fileName ?? "qris.jpg",
+        uri: photo.uri,
+        size: photo.fileSize,
+        mimeType: photo.mimeType ?? "image/jpeg",
+        source: "galeri",
+      });
+      update("qrisUrl", url);
+      setIsError(false);
+      setMessage(
+        "QRIS terunggah. Tekan Simpan Pengaturan supaya muncul di aplikasi pelanggan.",
+      );
+    } catch (err) {
+      setIsError(true);
+      setMessage(
+        err instanceof Error ? err.message : "Gambar QRIS gagal diunggah.",
+      );
+    } finally {
+      setUploadingQris(false);
     }
   };
 
@@ -269,6 +411,25 @@ export default function ShopSettingsPage() {
         ? settings.openDays.filter((d) => d !== day)
         : [...settings.openDays, day],
     );
+
+  const toggleDeliveryDay = (day: number) =>
+    update(
+      "deliveryDays",
+      settings.deliveryDays.includes(day)
+        ? settings.deliveryDays.filter((d) => d !== day)
+        : [...settings.deliveryDays, day],
+    );
+  const rates = {
+    storeLat: settings.storeLat,
+    storeLng: settings.storeLng,
+    maxKm: settings.deliveryMaxKm,
+    baseFee: settings.deliveryBaseFee,
+    stepM: settings.deliveryStepM,
+    stepFee: settings.deliveryStepFee,
+  };
+  const feeExamples = [1, 3, 5, 10].filter(
+    (km) => km <= settings.deliveryMaxKm,
+  );
 
   // Contoh hasil hitungan supaya admin langsung paham efek angkanya
   const examples = [
@@ -455,6 +616,253 @@ export default function ShopSettingsPage() {
           </View>
         </View>
 
+        {/* ---------- FITUR PENGANTARAN ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <View style={styles.headRow}>
+            <Ionicons name="bicycle-outline" size={20} color={c.primary} />
+            <Text style={[styles.cardTitle, { color: c.text }]}>
+              Pengantaran (area Malang)
+            </Text>
+          </View>
+
+          <View style={[styles.fieldRow, { borderTopColor: c.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Kurir tersedia
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                {settings.deliveryEnabled
+                  ? "Pelanggan bisa memilih Antar ke lokasi"
+                  : "Pilihan antar dimatikan (pegawai tidak ada)"}
+              </Text>
+            </View>
+            <Switch
+              value={settings.deliveryEnabled}
+              onValueChange={(v) => update("deliveryEnabled", v)}
+            />
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 6 }]}>
+            Hari kurir bisa mengantar
+          </Text>
+          <View style={styles.dayRow}>
+            {DAY_LABELS.map((label, index) => {
+              const day = index + 1;
+              const active = settings.deliveryDays.includes(day);
+              return (
+                <Pressable
+                  key={label}
+                  onPress={() => toggleDeliveryDay(day)}
+                  style={[
+                    styles.dayChip,
+                    {
+                      backgroundColor: active ? c.primary : c.surfaceAlt,
+                      borderColor: active ? c.primary : c.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayText,
+                      { color: active ? c.onPrimary : c.text },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 16 }]}>
+            Tarif ongkir otomatis
+          </Text>
+          <View style={[styles.fieldRow, { borderTopColor: c.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Tarif dasar
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                Biaya tetap setiap pengantaran
+              </Text>
+            </View>
+            <ValueStepper
+              value={settings.deliveryBaseFee}
+              onChange={(v) => update("deliveryBaseFee", v)}
+              step={500}
+              min={0}
+              max={20000}
+              format={formatRupiah}
+              c={c}
+            />
+          </View>
+          <View style={[styles.fieldRow, { borderTopColor: c.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Kelipatan jarak
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                Harga naik setiap jarak ini
+              </Text>
+            </View>
+            <ValueStepper
+              value={settings.deliveryStepM}
+              onChange={(v) => update("deliveryStepM", v)}
+              step={50}
+              min={50}
+              max={1000}
+              format={(v) => `${v} m`}
+              c={c}
+            />
+          </View>
+          <View style={[styles.fieldRow, { borderTopColor: c.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Tambahan per kelipatan
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                Tiap {settings.deliveryStepM} m
+              </Text>
+            </View>
+            <ValueStepper
+              value={settings.deliveryStepFee}
+              onChange={(v) => update("deliveryStepFee", v)}
+              step={50}
+              min={0}
+              max={5000}
+              format={formatRupiah}
+              c={c}
+            />
+          </View>
+          <View style={[styles.fieldRow, { borderTopColor: c.border }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.fieldLabel, { color: c.text }]}>
+                Jangkauan maksimal
+              </Text>
+              <Text style={[styles.hint, { color: c.muted }]}>
+                Dari toko, area Malang
+              </Text>
+            </View>
+            <ValueStepper
+              value={settings.deliveryMaxKm}
+              onChange={(v) => update("deliveryMaxKm", v)}
+              step={1}
+              min={1}
+              max={30}
+              format={(v) => `${v} km`}
+              c={c}
+            />
+          </View>
+          <View style={[styles.exampleBox, { backgroundColor: c.primarySoft }]}>
+            {feeExamples.map((km) => (
+              <View key={km} style={styles.exampleRow}>
+                <Text style={[styles.hint, { color: c.text, flex: 1 }]}>
+                  Jarak {km} km
+                </Text>
+                <Text style={[styles.exampleValue, { color: c.text }]}>
+                  {formatRupiah(deliveryFeeForKm(km, rates))}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 16 }]}>
+            Lokasi toko
+          </Text>
+          <View>
+            <TextInput
+              style={[
+                styles.noteInput,
+                styles.paymentInput,
+                {
+                  backgroundColor: c.surfaceAlt,
+                  color: c.text,
+                  borderColor: c.border,
+                },
+              ]}
+              placeholder="Alamat toko"
+              placeholderTextColor={c.muted}
+              value={settings.storeAddress}
+              onChangeText={(t) => update("storeAddress", t.slice(0, 200))}
+              maxLength={200}
+              multiline
+            />
+          </View>
+          <Text style={[styles.hint, { color: c.muted, marginTop: 8 }]}>
+            Titik toko: {settings.storeLat.toFixed(5)},{" "}
+            {settings.storeLng.toFixed(5)} (dipakai menghitung jarak)
+          </Text>
+          <Pressable
+            style={[styles.smallButton, { backgroundColor: c.primarySoft }]}
+            onPress={takeStoreFromCurrentLocation}
+            disabled={locating}
+          >
+            {locating ? (
+              <ActivityIndicator size="small" color={c.primary} />
+            ) : (
+              <Ionicons name="navigate" size={16} color={c.primary} />
+            )}
+            <Text style={[styles.smallButtonText, { color: c.primary }]}>
+              Pakai lokasi HP ini (saat di toko)
+            </Text>
+          </Pressable>
+          <View style={styles.coordRow}>
+            <TextInput
+              style={[
+                styles.noteInput,
+                {
+                  flex: 1,
+                  backgroundColor: c.surfaceAlt,
+                  color: c.text,
+                  borderColor: c.border,
+                },
+              ]}
+              placeholder="Atau tempel dari Google Maps: -7.9010, 112.6090"
+              placeholderTextColor={c.muted}
+              value={coordText}
+              onChangeText={setCoordText}
+            />
+            <Pressable
+              style={[styles.applyButton, { backgroundColor: c.primary }]}
+              onPress={applyCoordText}
+            >
+              <Text style={{ color: c.onPrimary, fontWeight: "800" }}>
+                Pakai
+              </Text>
+            </Pressable>
+          </View>
+
+          <Text style={[styles.fieldLabel, { color: c.text, marginTop: 16 }]}>
+            QRIS untuk bayar ongkir
+          </Text>
+          <Text style={[styles.hint, { color: c.muted }]}>
+            Ongkir dibayar terpisah dari biaya cetak. Pelanggan yang memilih
+            QRIS akan melihat gambar ini.
+          </Text>
+          {settings.qrisUrl ? (
+            <Image
+              source={{ uri: settings.qrisUrl }}
+              style={styles.qrisPreview}
+              resizeMode="contain"
+            />
+          ) : null}
+          <Pressable
+            style={[styles.smallButton, { backgroundColor: c.primarySoft }]}
+            onPress={pickQris}
+            disabled={uploadingQris}
+          >
+            {uploadingQris ? (
+              <ActivityIndicator size="small" color={c.primary} />
+            ) : (
+              <Ionicons name="qr-code-outline" size={16} color={c.primary} />
+            )}
+            <Text style={[styles.smallButtonText, { color: c.primary }]}>
+              {settings.qrisUrl ? "Ganti Gambar QRIS" : "Unggah Gambar QRIS"}
+            </Text>
+          </Pressable>
+        </View>
+
         {/* ---------- KECEPATAN CETAK ---------- */}
         <View style={[styles.card, card]}>
           <GlassFill />
@@ -542,7 +950,17 @@ export default function ShopSettingsPage() {
         </Pressable>
         <Pressable
           style={{ padding: 14, alignItems: "center" }}
-          onPress={() => setSettings(DEFAULT_SHOP_SETTINGS)}
+          onPress={() =>
+            // Alamat, titik toko, QRIS, dan info rekening tidak ikut dikembalikan
+            setSettings((prev) => ({
+              ...DEFAULT_SHOP_SETTINGS,
+              paymentInfo: prev.paymentInfo,
+              storeAddress: prev.storeAddress,
+              storeLat: prev.storeLat,
+              storeLng: prev.storeLng,
+              qrisUrl: prev.qrisUrl,
+            }))
+          }
         >
           <Text style={{ color: c.muted, fontWeight: "700" }}>
             Kembalikan ke angka bawaan
@@ -637,4 +1055,38 @@ const styles = StyleSheet.create({
   },
   // FITUR PEMBAYARAN
   paymentInput: { minHeight: 70, textAlignVertical: "top", marginTop: 10 },
+  // FITUR PENGANTARAN
+  exampleBox: { borderRadius: 14, padding: 10, marginTop: 10 },
+  smallButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    alignSelf: "flex-start",
+    marginTop: 10,
+  },
+  smallButtonText: { fontSize: 13, fontWeight: "800" },
+  coordRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
+  },
+  applyButton: {
+    paddingHorizontal: 16,
+    height: 44,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 6,
+  },
+  qrisPreview: {
+    width: "100%",
+    height: 220,
+    borderRadius: 14,
+    marginTop: 10,
+    backgroundColor: "#FFFFFF",
+  },
 });

@@ -26,9 +26,19 @@ import {
 import * as Location from "expo-location";
 import {
   STORE_LOCATION,
+  formatDistance,
   getShippingByDistance,
   type DistanceShipping,
 } from "../services/location";
+// FITUR PENGANTARAN: lokasi toko, tarif, dan jadwal kurir diatur admin
+import {
+  DEFAULT_SHOP_SETTINGS,
+  deliveryUnavailableMessage,
+  fetchShopSettings,
+  isDeliveryAvailableToday,
+  toDeliveryRates,
+  type ShopSettings,
+} from "../services/shopSettingsApi";
 
 // FITUR BARU: Cek Area Pengantaran (data provinsi & kota dari External API)
 export default function DeliveryPage() {
@@ -55,6 +65,17 @@ export default function DeliveryPage() {
   const [gpsShipping, setGpsShipping] = useState<DistanceShipping | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState("");
+  // FITUR PENGANTARAN: pengaturan toko terbaru (tarif & jadwal kurir)
+  const [shop, setShop] = useState<ShopSettings>(DEFAULT_SHOP_SETTINGS);
+  useEffect(() => {
+    fetchShopSettings()
+      .then(setShop)
+      .catch(() => {});
+  }, []);
+  const courierToday = isDeliveryAvailableToday(shop);
+  // Khusus area Malang: jarak terjangkau DAN nama daerah memuat "Malang" (kalau nama daerah terbaca)
+  const inMalang = address === "" || /malang/i.test(address);
+  const deliverableHere = !!gpsShipping?.deliverable && inMalang;
 
   const getMyLocation = async () => {
     setGpsLoading(true);
@@ -78,6 +99,7 @@ export default function DeliveryPage() {
         getShippingByDistance(
           current.coords.latitude,
           current.coords.longitude,
+          toDeliveryRates(shop),
         ),
       );
 
@@ -192,7 +214,26 @@ export default function DeliveryPage() {
               <Text style={styles.gpsTitle}>Pakai Lokasi Saya</Text>
               <Text style={[styles.gpsSub, { color: c.heroMuted }]}>
                 Hitung jarak dari {STORE_LOCATION.name} dan ongkir kurir toko
-                secara otomatis.
+                secara otomatis. Khusus area Malang.
+              </Text>
+              <Text
+                style={[styles.gpsSub, { color: c.heroMuted }]}
+                numberOfLines={2}
+              >
+                📍 {shop.storeAddress}
+              </Text>
+              <Text
+                style={[
+                  styles.gpsSub,
+                  {
+                    color: courierToday ? "#86EFAC" : "#FCA5A5",
+                    fontWeight: "700",
+                  },
+                ]}
+              >
+                {courierToday
+                  ? "● Kurir tersedia hari ini"
+                  : `● ${deliveryUnavailableMessage(shop)}`}
               </Text>
             </View>
           </View>
@@ -232,10 +273,7 @@ export default function DeliveryPage() {
               <View style={styles.metricRow}>
                 <View style={styles.metric}>
                   <Text style={styles.metricValue}>
-                    {gpsShipping.distanceKm.toLocaleString("id-ID", {
-                      maximumFractionDigits: 1,
-                    })}{" "}
-                    km
+                    {formatDistance(gpsShipping.distanceKm)}
                   </Text>
                   <Text style={[styles.metricLabel, { color: c.heroMuted }]}>
                     Jarak ke toko
@@ -243,11 +281,7 @@ export default function DeliveryPage() {
                 </View>
                 <View style={styles.metric}>
                   <Text style={styles.metricValue}>
-                    {gpsShipping.deliverable
-                      ? gpsShipping.cost === 0
-                        ? "Gratis"
-                        : formatRupiah(gpsShipping.cost)
-                      : "-"}
+                    {deliverableHere ? formatRupiah(gpsShipping.cost) : "-"}
                   </Text>
                   <Text style={[styles.metricLabel, { color: c.heroMuted }]}>
                     Ongkir
@@ -268,13 +302,38 @@ export default function DeliveryPage() {
               <Text
                 style={[
                   styles.verdict,
-                  { color: gpsShipping.deliverable ? "#86EFAC" : "#FCA5A5" },
+                  { color: deliverableHere ? "#86EFAC" : "#FCA5A5" },
                 ]}
               >
-                {gpsShipping.deliverable
+                {deliverableHere
                   ? "✓ Bisa diantar kurir toko"
-                  : "Di luar jangkauan kurir toko (maks. 25 km). Cek ekspedisi lewat pilihan kota di bawah."}
+                  : !inMalang
+                    ? "Di luar area Malang. Pengantaran khusus area Malang."
+                    : `Di luar area pengantaran Malang (maks. ${shop.deliveryMaxKm} km dari toko).`}
               </Text>
+              {deliverableHere ? (
+                <Text style={[styles.coords, { color: c.heroMuted }]}>
+                  Tarif: {formatRupiah(shop.deliveryBaseFee)} +{" "}
+                  {formatRupiah(shop.deliveryStepFee)} tiap {shop.deliveryStepM}{" "}
+                  m. Ongkir dibayar terpisah (tunai ke kurir / QRIS).
+                </Text>
+              ) : null}
+              {deliverableHere && courierToday ? (
+                <Pressable
+                  style={[styles.gpsButton, { marginTop: 12 }]}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/orders/new",
+                      params: { fulfillment: "antar" },
+                    })
+                  }
+                >
+                  <Ionicons name="bicycle" size={18} color="#14213D" />
+                  <Text style={styles.gpsButtonText}>
+                    Pesan dengan Pengantaran
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
         </View>
@@ -288,7 +347,8 @@ export default function DeliveryPage() {
                 Bisa diantar ke {result.city}
               </Text>
               <Text style={{ color: c.muted, marginTop: 2 }}>
-                Ongkir {formatRupiah(result.cost)} · Estimasi {result.estimate}
+                Kurir toko mengantar {result.estimate}. Ongkir dihitung dari
+                jarak GPS saat membuat pesanan.
               </Text>
             </View>
           </View>
@@ -303,8 +363,8 @@ export default function DeliveryPage() {
         ) : null}
 
         <Text style={[styles.description, { color: c.muted }]}>
-          Atau pilih provinsi lalu kota tujuan untuk cek pengiriman lewat
-          ekspedisi.
+          Atau pilih provinsi lalu kota tujuan untuk cek apakah kotamu masuk
+          area pengantaran (khusus Malang).
         </Text>
 
         {selectedProvince ? (

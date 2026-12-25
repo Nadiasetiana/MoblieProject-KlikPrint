@@ -48,6 +48,22 @@ export async function uploadOrderFile(
   return path;
 }
 
+// FITUR PENGANTARAN: gambar QRIS toko di bucket PUBLIK "shop-assets" (hanya admin yang bisa mengunggah)
+export const SHOP_ASSETS_BUCKET = "shop-assets";
+export async function uploadShopAsset(attachment: Attachment): Promise<string> {
+  const path = `qris/${Date.now()}-${safeFileName(attachment.name)}`;
+  const bytes = await readFileBytes(attachment.uri);
+  const { error } = await supabase.storage
+    .from(SHOP_ASSETS_BUCKET)
+    .upload(path, bytes, {
+      contentType: attachment.mimeType ?? "image/jpeg",
+      upsert: true,
+    });
+  if (error) throw new Error(`Gambar gagal diunggah: ${error.message}`);
+  return supabase.storage.from(SHOP_ASSETS_BUCKET).getPublicUrl(path).data
+    .publicUrl;
+}
+
 // Link sementara (berlaku 1 jam) untuk membuka / mengunduh file
 export async function getOrderFileUrl(
   path: string,

@@ -96,21 +96,27 @@ export async function getCities(provinceId: string): Promise<City[]> {
   }));
 }
 
-// Cek apakah kota bisa dijangkau kurir.
+// Cek apakah kota bisa dijangkau kurir (FITUR PENGANTARAN: khusus area Malang).
 // Membuat Promise sendiri: resolve() kalau bisa, reject() kalau tidak.
+// Ongkir pasti dihitung dari titik GPS saat membuat pesanan; di sini hanya perkiraan awal.
 export function checkDelivery(city: City): Promise<DeliveryInfo> {
   return new Promise((resolve, reject) => {
     // setTimeout = simulasi menunggu jawaban server
     setTimeout(() => {
-      if (city.provinceId === STORE_PROVINCE_ID) {
-        const isMalang = city.name.includes("Malang");
+      const isMalang =
+        city.provinceId === STORE_PROVINCE_ID && city.name.includes("Malang");
+      if (isMalang) {
         resolve({
           city: city.name,
-          cost: isMalang ? 5000 : 15000,
-          estimate: isMalang ? "Hari ini" : "1-2 hari",
+          cost: 0, // ongkir pasti dihitung dari jarak GPS (tarif diatur admin)
+          estimate: "di hari kurir tersedia",
         });
       } else {
-        reject(new Error(`Maaf, pengantaran ke ${city.name} belum tersedia. Saat ini hanya untuk wilayah Jawa Timur.`));
+        reject(
+          new Error(
+            `Maaf, pengantaran ke ${city.name} belum tersedia. Kurir KlikPrint hanya mengantar di area Malang.`,
+          ),
+        );
       }
     }, 700);
   });
@@ -143,8 +149,20 @@ export function validateVoucher(code: string): Promise<Voucher> {
 // Memakai rantai .then(), Promise.resolve(), dan Promise.reject()
 // =====================================================================
 
-const bulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+const bulan = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
 
 // "2026-12-25" -> "25 Desember 2026"
 const formatTanggal = (date: string): string => {
@@ -177,15 +195,21 @@ export function getNextHoliday(forceRefresh = false): Promise<Holiday> {
     .then((data: HolidayResponse[]) => {
       // Cari libur nasional pertama yang tanggalnya hari ini atau sesudahnya
       const today = hariIni();
-      const next = data.find((item) => item.nationalHoliday && item.date >= today);
+      const next = data.find(
+        (item) => item.nationalHoliday && item.date >= today,
+      );
       if (!next) {
-        return Promise.reject(new Error("Tidak ada libur nasional lagi tahun ini"));
+        return Promise.reject(
+          new Error("Tidak ada libur nasional lagi tahun ini"),
+        );
       }
       // Data API dimasukkan ke Object sesuai interface Holiday
       const holiday: Holiday = {
         name: next.name,
         date: formatTanggal(next.date),
-        daysLeft: Math.round((Date.parse(next.date) - Date.parse(today)) / 86400000),
+        daysLeft: Math.round(
+          (Date.parse(next.date) - Date.parse(today)) / 86400000,
+        ),
       };
       cachedHoliday = holiday;
       return holiday;
