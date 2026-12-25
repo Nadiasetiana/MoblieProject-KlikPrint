@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#FBF5EA",
+    backgroundColor: "#FCA311",
     paddingVertical: 13,
     borderRadius: 14,
     marginTop: 16,

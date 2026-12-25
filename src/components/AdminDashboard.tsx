@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   },
   roleBadge: {
     color: "#14213D",
-    backgroundColor: "#F1E3C6",
+    backgroundColor: "#FCA311",
     fontSize: 10,
     fontWeight: "800",
     paddingHorizontal: 7,
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#FCA311",
   },
   scanText: { color: "#14213D", fontWeight: "800", fontSize: 14 },
   iconButton: {

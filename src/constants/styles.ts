@@ -94,7 +94,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "flex-start",
     gap: 10,
-    backgroundColor: "#FBF5EA",
+    backgroundColor: "#FCA311",
     paddingVertical: 13,
     paddingLeft: 18,
     paddingRight: 14,

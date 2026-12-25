@@ -1,7 +1,7 @@
 import type { OrderStatus } from "../data/service";
 
 // =====================================================================
-// DESIGN SYSTEM KLIKPRINT – gaya kaca (glass) iOS, warna cream & navy
+// DESIGN SYSTEM KLIKPRINT – gaya kaca (glass) iOS, warna navy + aksen oranye
 // Semua warna diambil dari sini, jadi tampilan konsisten di setiap layar
 // dan dark mode cukup diatur di satu tempat.
 // =====================================================================
@@ -15,6 +15,9 @@ export type Palette = {
   primary: string; // warna utama (tombol, link, ikon aktif)
   primarySoft: string; // latar lembut untuk ikon & chip
   onPrimary: string; // teks di atas warna utama
+  accent: string; // aksen oranye: tombol utama di header (CTA)
+  accentSoft: string; // latar oranye lembut
+  onAccent: string; // teks di atas aksen
   hero: string; // latar header
   heroMuted: string; // teks sekunder di atas header
   success: string;
@@ -30,19 +33,22 @@ export type Palette = {
   dark: boolean;
 };
 
-// ---------- LIGHT: cream + navy ----------
+// ---------- LIGHT: cream hangat + navy + aksen oranye ----------
 const light: Palette = {
-  bg: "#F4ECDD",
+  bg: "#FBF4E8",
   surface: "rgba(255, 251, 243, 0.55)",
   surfaceAlt: "rgba(255, 255, 255, 0.55)",
   border: "rgba(255, 255, 255, 0.85)",
   text: "#14213D",
   muted: "#6E6A61",
   primary: "#14213D",
-  primarySoft: "rgba(20, 33, 61, 0.08)",
+  primarySoft: "rgba(252, 163, 17, 0.16)",
   onPrimary: "#FBF5EA",
+  accent: "#FCA311",
+  accentSoft: "rgba(252, 163, 17, 0.16)",
+  onAccent: "#14213D",
   hero: "#14213D",
-  heroMuted: "#D8CCB4",
+  heroMuted: "#F3D9A8",
   success: "#2F7A4D",
   successSoft: "rgba(47, 122, 77, 0.12)",
   warning: "#9A6512",
@@ -53,14 +59,14 @@ const light: Palette = {
   infoSoft: "rgba(40, 71, 125, 0.10)",
   shadow: "0px 10px 30px rgba(20, 33, 61, 0.10)",
   blobs: [
-    "rgba(20, 33, 61, 0.22)",
-    "rgba(214, 178, 120, 0.55)",
-    "rgba(120, 150, 200, 0.30)",
+    "rgba(20, 33, 61, 0.20)",
+    "rgba(252, 163, 17, 0.38)",
+    "rgba(120, 150, 200, 0.26)",
   ],
   dark: false,
 };
 
-// ---------- DARK: navy + cream ----------
+// ---------- DARK: navy + cream + aksen oranye ----------
 const dark: Palette = {
   bg: "#0D1527",
   surface: "rgba(255, 255, 255, 0.07)",
@@ -69,10 +75,13 @@ const dark: Palette = {
   text: "#F4ECDD",
   muted: "#A8A194",
   primary: "#F1E3C6",
-  primarySoft: "rgba(241, 227, 198, 0.12)",
+  primarySoft: "rgba(252, 163, 17, 0.14)",
   onPrimary: "#14213D",
+  accent: "#FCA311",
+  accentSoft: "rgba(252, 163, 17, 0.14)",
+  onAccent: "#14213D",
   hero: "#16223D",
-  heroMuted: "#C9BDA6",
+  heroMuted: "#E9CF9F",
   success: "#7BD39A",
   successSoft: "rgba(123, 211, 154, 0.12)",
   warning: "#E8B65C",
@@ -83,9 +92,9 @@ const dark: Palette = {
   infoSoft: "rgba(157, 184, 236, 0.12)",
   shadow: "0px 10px 30px rgba(0, 0, 0, 0.35)",
   blobs: [
-    "rgba(241, 227, 198, 0.16)",
+    "rgba(252, 163, 17, 0.16)",
     "rgba(70, 105, 175, 0.45)",
-    "rgba(214, 178, 120, 0.18)",
+    "rgba(252, 163, 17, 0.10)",
   ],
   dark: true,
 };
