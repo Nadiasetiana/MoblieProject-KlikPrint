@@ -22,9 +22,11 @@ import {
   formatFileSize,
   formatOrderTime,
   formatRupiah,
+  FULFILLMENT_LABEL,
   getNextStatus,
   type OrderStatus,
 } from "../../data/service";
+import { formatDistance } from "../../services/location"; // FITUR PENGANTARAN
 // MODUL 6: pengingat ambil pesanan (notifikasi lokal terjadwal, waktunya dipilih pelanggan)
 import TimeStepper from "../../components/TimeStepper";
 import {
@@ -47,6 +49,8 @@ import {
 import { formatOpenAt } from "../../services/shopSettingsApi"; // FITUR JAM BUKA
 // FITUR PEMBAYARAN: kartu bayar (unggah bukti / verifikasi admin)
 import PaymentCard from "../../components/PaymentCard";
+// FITUR PENGANTARAN: ongkir punya kartu bayar sendiri
+import DeliveryPaymentCard from "../../components/DeliveryPaymentCard";
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -275,8 +279,26 @@ export default function OrderDetailPage() {
 
   const status = getStatusStyle(order.status, c);
   const currentStep = STEPS.findIndex((s) => s.key === order.status);
-  const subtotal = order.total + (order.discount ?? 0);
-  const next = getNextStatus(order.status);
+  // FITUR PENGANTARAN: pesanan "antar" -> status siap = sedang diantar, selesai = sampai
+  const isAntar = order.fulfillment === "antar";
+  const deliveryFee = isAntar ? (order.deliveryFee ?? 0) : 0; // ditagih terpisah, tidak masuk total
+  const steps = isAntar
+    ? STEPS.map((s) =>
+        s.key === "siap"
+          ? { ...s, label: "Diantar" }
+          : s.key === "selesai"
+            ? { ...s, label: "Sampai" }
+            : s,
+      )
+    : STEPS;
+  const subtotal = order.total + (order.discount ?? 0); // biaya cetak sebelum promo
+  const next = getNextStatus(order.status, order.fulfillment);
+  const openMaps = () => {
+    if (order.deliveryLat == null || order.deliveryLng == null) return;
+    Linking.openURL(
+      `https://www.google.com/maps/search/?api=1&query=${order.deliveryLat},${order.deliveryLng}`,
+    );
+  };
   const canCancel = order.status === "menunggu" || order.status === "dicetak";
 
   return (
@@ -289,10 +311,15 @@ export default function OrderDetailPage() {
         {/* ---------- PELANGGAN: info saat pesanan siap ---------- */}
         {!isAdmin && order.status === "siap" ? (
           <View style={[styles.notice, { backgroundColor: c.successSoft }]}>
-            <Ionicons name="bag-check" size={22} color={c.success} />
+            <Ionicons
+              name={isAntar ? "bicycle" : "bag-check"}
+              size={22}
+              color={c.success}
+            />
             <Text style={[styles.noticeText, { color: c.success }]}>
-              Pesananmu siap diambil di Toko KlikPrint. Tunjukkan QR di bawah ke
-              kasir.
+              {isAntar
+                ? "Pesananmu sedang diantar kurir. Tunjukkan QR di bawah ke kurir saat pesanan sampai."
+                : "Pesananmu siap diambil di Toko KlikPrint. Tunjukkan QR di bawah ke kasir."}
             </Text>
           </View>
         ) : null}
@@ -363,9 +390,18 @@ export default function OrderDetailPage() {
             <Text
               style={[styles.cardTitle, { color: c.text, textAlign: "center" }]}
             >
-              QR Ambil Pesanan
+              {isAntar ? "QR Terima Pesanan" : "QR Ambil Pesanan"}
             </Text>
-            <PickupQR orderId={order.id} code={order.code ?? order.id} c={c} />
+            <PickupQR
+              orderId={order.id}
+              code={order.code ?? order.id}
+              c={c}
+              hint={
+                isAntar
+                  ? "Tunjukkan QR ini ke kurir saat pesanan sampai. Kalau QR tidak terbaca, sebutkan kode di atas."
+                  : undefined
+              }
+            />
           </View>
         ) : null}
 
@@ -423,7 +459,7 @@ export default function OrderDetailPage() {
             </View>
           ) : (
             <View style={styles.tracker}>
-              {STEPS.map((step, index) => {
+              {steps.map((step, index) => {
                 const done = index <= currentStep;
                 return (
                   <View key={step.key} style={styles.trackItem}>
@@ -463,7 +499,7 @@ export default function OrderDetailPage() {
                           styles.trackLine,
                           {
                             backgroundColor:
-                              index === STEPS.length - 1
+                              index === steps.length - 1
                                 ? "transparent"
                                 : index < currentStep
                                   ? c.primary
@@ -498,6 +534,7 @@ export default function OrderDetailPage() {
 
         {/* ---------- MODUL 6: PELANGGAN atur sendiri kapan mau ambil cetakan ---------- */}
         {!isAdmin &&
+        !isAntar &&
         notificationsSupported &&
         order.status !== "selesai" &&
         order.status !== "dibatalkan" ? (
@@ -660,6 +697,55 @@ export default function OrderDetailPage() {
           </View>
         ) : null}
 
+        {/* ---------- FITUR PENGANTARAN: alamat tujuan ---------- */}
+        {isAntar ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <View style={styles.reminderHead}>
+              <Ionicons name="bicycle-outline" size={20} color={c.primary} />
+              <Text
+                style={[styles.cardTitle, { color: c.text, marginBottom: 0 }]}
+              >
+                Alamat pengantaran
+              </Text>
+            </View>
+            {order.deliveryAddress ? (
+              <Text
+                style={[
+                  styles.noteText,
+                  { color: c.text, backgroundColor: c.primarySoft },
+                ]}
+              >
+                {order.deliveryAddress}
+              </Text>
+            ) : null}
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Jarak dari toko
+              </Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {order.deliveryDistanceKm != null
+                  ? formatDistance(order.deliveryDistanceKm)
+                  : "-"}
+              </Text>
+            </View>
+            {order.deliveryLat != null && order.deliveryLng != null ? (
+              <Pressable
+                style={[
+                  styles.button,
+                  { backgroundColor: c.primary, marginTop: 8 },
+                ]}
+                onPress={openMaps}
+              >
+                <Ionicons name="map-outline" size={18} color={c.onPrimary} />
+                <Text style={[styles.buttonText, { color: c.onPrimary }]}>
+                  {isAdmin ? "Buka Rute di Google Maps" : "Lihat Titik di Peta"}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* ---------- FITUR CATATAN: pesan pelanggan untuk admin ---------- */}
         {order.notes ? (
           <View style={[styles.card, card]}>
@@ -720,33 +806,55 @@ export default function OrderDetailPage() {
               </Text>
             </View>
           ) : null}
+          {/* FITUR PENGANTARAN: cara terima + ongkir */}
+          <View style={styles.row}>
+            <Text style={[styles.rowLabel, { color: c.muted }]}>
+              Pengambilan
+            </Text>
+            <Text style={[styles.rowValue, { color: c.text }]}>
+              {FULFILLMENT_LABEL[order.fulfillment ?? "ambil"]}
+            </Text>
+          </View>
           {order.discount ? (
-            <>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.muted }]}>
-                  Subtotal
-                </Text>
-                <Text style={[styles.rowValue, { color: c.text }]}>
-                  {formatRupiah(subtotal)}
-                </Text>
-              </View>
-              <View style={styles.row}>
-                <Text style={[styles.rowLabel, { color: c.muted }]}>
-                  Promo {order.voucherCode}
-                </Text>
-                <Text style={[styles.rowValue, { color: c.danger }]}>
-                  -{formatRupiah(order.discount)}
-                </Text>
-              </View>
-            </>
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Biaya cetak
+              </Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {formatRupiah(subtotal)}
+              </Text>
+            </View>
+          ) : null}
+          {order.discount ? (
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Promo {order.voucherCode}
+              </Text>
+              <Text style={[styles.rowValue, { color: c.danger }]}>
+                -{formatRupiah(order.discount)}
+              </Text>
+            </View>
           ) : null}
           <View style={[styles.dashed, { borderColor: c.border }]} />
           <View style={styles.row}>
-            <Text style={[styles.totalLabel, { color: c.text }]}>Total</Text>
+            <Text style={[styles.totalLabel, { color: c.text }]}>
+              Total cetak
+            </Text>
             <Text style={[styles.total, { color: c.primary }]}>
               {formatRupiah(order.total)}
             </Text>
           </View>
+          {/* FITUR PENGANTARAN: ongkir ditagih terpisah */}
+          {isAntar ? (
+            <View style={styles.row}>
+              <Text style={[styles.rowLabel, { color: c.muted }]}>
+                Ongkir (tagihan terpisah)
+              </Text>
+              <Text style={[styles.rowValue, { color: c.text }]}>
+                {formatRupiah(deliveryFee)}
+              </Text>
+            </View>
+          ) : null}
         </View>
 
         {/* ---------- FITUR PEMBAYARAN ---------- */}
@@ -754,6 +862,14 @@ export default function OrderDetailPage() {
           <GlassFill />
           <PaymentCard order={order} isAdmin={isAdmin} c={c} />
         </View>
+
+        {/* ---------- FITUR PENGANTARAN: pembayaran ongkir (terpisah) ---------- */}
+        {isAntar ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <DeliveryPaymentCard order={order} isAdmin={isAdmin} c={c} />
+          </View>
+        ) : null}
 
         {/* MODUL 5: file yang dilampirkan saat membuat pesanan */}
         {order.attachment ? (

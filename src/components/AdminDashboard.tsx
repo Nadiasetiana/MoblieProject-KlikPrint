@@ -26,6 +26,7 @@ import {
   PAYMENT_STATUS_LABEL,
   type OrderStatus,
 } from "../data/service";
+import { formatDistance } from "../services/location"; // FITUR PENGANTARAN
 import { GlassBackground, GlassFill } from "./Glass";
 
 type Filter = "semua" | OrderStatus;
@@ -288,7 +289,7 @@ export default function AdminDashboard() {
           ) : (
             shown.map((order) => {
               const st = getStatusStyle(order.status, c);
-              const next = getNextStatus(order.status);
+              const next = getNextStatus(order.status, order.fulfillment);
               const busy = busyId === order.id;
               const canCancel =
                 order.status === "menunggu" || order.status === "dicetak";
@@ -355,6 +356,34 @@ export default function AdminDashboard() {
                       {order.printOptions}
                     </Text>
                   ) : null}
+                  {/* FITUR PENGANTARAN: pesanan yang harus diantar */}
+                  {order.fulfillment === "antar" ? (
+                    <View
+                      style={[
+                        styles.noteBox,
+                        { backgroundColor: c.primarySoft },
+                      ]}
+                    >
+                      <Ionicons
+                        name="bicycle-outline"
+                        size={14}
+                        color={c.primary}
+                      />
+                      <Text
+                        style={[styles.noteText, { color: c.text }]}
+                        numberOfLines={2}
+                      >
+                        Antar
+                        {order.deliveryDistanceKm != null
+                          ? ` · ${formatDistance(order.deliveryDistanceKm)}`
+                          : ""}
+                        {` · ongkir ${formatRupiah(order.deliveryFee ?? 0)} (${order.deliveryPayMethod === "qris" ? "QRIS" : "tunai"}, ${PAYMENT_STATUS_LABEL[order.deliveryPayStatus ?? "belum_bayar"].toLowerCase()})`}
+                        {order.deliveryAddress
+                          ? ` · ${order.deliveryAddress}`
+                          : ""}
+                      </Text>
+                    </View>
+                  ) : null}
                   {/* FITUR CATATAN: pesan pelanggan untuk admin */}
                   {order.notes ? (
                     <View
@@ -398,7 +427,9 @@ export default function AdminDashboard() {
                       >
                         {order.paymentMethod === "transfer"
                           ? "Transfer · "
-                          : "Tunai · "}
+                          : order.fulfillment === "antar"
+                            ? "Tunai ke kurir · "
+                            : "Tunai · "}
                         {
                           PAYMENT_STATUS_LABEL[
                             order.paymentStatus ?? "belum_bayar"
@@ -513,7 +544,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   heroEmail: { fontSize: 12, marginTop: 2 },
-  // FITUR QR AMBIL, PENGATURAN TOKO & LAPORAN: tombol di hero
   heroActions: {
     flexDirection: "row",
     gap: 10,

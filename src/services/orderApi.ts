@@ -6,6 +6,8 @@
 // =====================================================================
 import type {
   AttachmentSource,
+  DeliveryPayMethod,
+  Fulfillment,
   Order,
   OrderStatus,
   PaymentMethod,
@@ -43,6 +45,16 @@ interface OrderRow {
   payment_proof_path: string | null; // FITUR PEMBAYARAN
   payment_note: string | null; // FITUR PEMBAYARAN
   paid_at: string | null; // FITUR PEMBAYARAN
+  fulfillment: Fulfillment | null; // FITUR PENGANTARAN
+  delivery_fee: number | null; // FITUR PENGANTARAN
+  delivery_distance_km: number | string | null; // FITUR PENGANTARAN (numeric bisa datang sebagai teks)
+  delivery_address: string | null; // FITUR PENGANTARAN
+  delivery_lat: number | null; // FITUR PENGANTARAN
+  delivery_lng: number | null; // FITUR PENGANTARAN
+  delivery_pay_method: DeliveryPayMethod | null; // FITUR PENGANTARAN: bayar ongkir terpisah
+  delivery_pay_status: PaymentStatus | null;
+  delivery_proof_path: string | null;
+  delivery_paid_at: string | null;
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
@@ -85,6 +97,19 @@ const fromRow = (row: OrderRow): Order => ({
   paymentProofPath: row.payment_proof_path ?? undefined, // FITUR PEMBAYARAN
   paymentNote: row.payment_note ?? undefined, // FITUR PEMBAYARAN
   paidAt: row.paid_at ?? undefined, // FITUR PEMBAYARAN
+  fulfillment: row.fulfillment ?? "ambil", // FITUR PENGANTARAN
+  deliveryFee: row.delivery_fee ?? undefined, // FITUR PENGANTARAN
+  deliveryDistanceKm:
+    row.delivery_distance_km != null
+      ? Number(row.delivery_distance_km)
+      : undefined, // FITUR PENGANTARAN
+  deliveryAddress: row.delivery_address ?? undefined, // FITUR PENGANTARAN
+  deliveryLat: row.delivery_lat ?? undefined, // FITUR PENGANTARAN
+  deliveryLng: row.delivery_lng ?? undefined, // FITUR PENGANTARAN
+  deliveryPayMethod: row.delivery_pay_method ?? "tunai", // FITUR PENGANTARAN
+  deliveryPayStatus: row.delivery_pay_status ?? "belum_bayar", // FITUR PENGANTARAN
+  deliveryProofPath: row.delivery_proof_path ?? undefined, // FITUR PENGANTARAN
+  deliveryPaidAt: row.delivery_paid_at ?? undefined, // FITUR PENGANTARAN
   discount: row.discount ?? undefined,
   voucherCode: row.voucher_code ?? undefined,
   attachment: row.file_name
@@ -110,7 +135,6 @@ export async function fetchOrders(): Promise<Order[]> {
 }
 
 // INSERT: simpan pesanan baru beserta nama & email pemesan
-// (queue_no & est_minutes diisi otomatis oleh trigger "orders_set_queue")
 export async function insertOrder(
   input: NewOrderInput,
   customer: { id: string; name: string; email: string },
@@ -130,6 +154,20 @@ export async function insertOrder(
       notes: input.notes?.trim() ? input.notes.trim() : null, // FITUR CATATAN
       print_selection: input.printSelection ?? null, // FITUR PESAN ULANG
       payment_method: input.paymentMethod ?? "tunai", // FITUR PEMBAYARAN
+      // FITUR PENGANTARAN: ongkir & jarak dihitung oleh server dari titik GPS (tidak masuk total)
+      fulfillment: input.fulfillment ?? "ambil",
+      delivery_pay_method:
+        input.fulfillment === "antar"
+          ? (input.deliveryPayMethod ?? "tunai")
+          : "tunai",
+      delivery_address:
+        input.fulfillment === "antar"
+          ? (input.deliveryAddress?.trim() ?? null)
+          : null,
+      delivery_lat:
+        input.fulfillment === "antar" ? (input.deliveryLat ?? null) : null,
+      delivery_lng:
+        input.fulfillment === "antar" ? (input.deliveryLng ?? null) : null,
       discount: input.discount ?? 0,
       voucher_code: input.voucherCode ?? null,
       file_name: input.attachment?.name ?? null,
@@ -140,7 +178,8 @@ export async function insertOrder(
     })
     .select()
     .single();
-  if (error) throw error;
+  // Pesan dari trigger server (mis. "Lokasi di luar area...") diteruskan apa adanya ke layar
+  if (error) throw new Error(error.message);
   return fromRow(data as OrderRow);
 }
 
@@ -191,6 +230,39 @@ export async function updatePaymentStatus(
   if (error) throw error;
   if (!data || data.length === 0)
     throw new Error("Hanya admin yang boleh mengubah status pembayaran.");
+}
+
+// FITUR PENGANTARAN: pelanggan mengirim bukti bayar ongkir (lihat supabase-delivery.sql)
+export async function submitDeliveryProof(
+  orderId: string,
+  path: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("submit_delivery_proof", {
+    p_order_id: orderId,
+    p_path: path,
+  });
+  if (error) throw new Error(error.message);
+}
+
+// FITUR PENGANTARAN: admin menandai ongkir lunas / menolak bukti
+export async function updateDeliveryPayStatus(
+  id: string,
+  status: PaymentStatus,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("orders")
+    .update({
+      delivery_pay_status: status,
+      delivery_paid_at: status === "lunas" ? new Date().toISOString() : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0)
+    throw new Error(
+      "Hanya admin yang boleh mengubah status pembayaran ongkir.",
+    );
 }
 
 // Cek apakah user ada di tabel admins (RLS hanya mengizinkan melihat baris sendiri)

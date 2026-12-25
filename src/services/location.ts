@@ -3,11 +3,12 @@
 // (pengambilan lokasinya ada di src/app/delivery.tsx dengan expo-location)
 // =====================================================================
 
-// Lokasi toko KlikPrint (sekitar kampus UMM, Malang)
+// Lokasi toko KlikPrint (bawaan; admin bisa mengubahnya di menu Atur Toko)
+// Jl. Karyawiguna No.152 A, Babatan, Tegalgondo, Kec. Karang Ploso, Kab. Malang
 export const STORE_LOCATION = {
   name: "Toko KlikPrint",
-  latitude: -7.9213,
-  longitude: 112.5996,
+  latitude: -7.921563, // Plus Code 6P4J3JH2+92
+  longitude: 112.600062,
 };
 
 export interface DistanceShipping {
@@ -16,6 +17,25 @@ export interface DistanceShipping {
   cost: number;
   estimate: string;
 }
+
+// FITUR PENGANTARAN: tarif ongkir (diatur admin, lihat shop_settings)
+export interface DeliveryRates {
+  storeLat: number;
+  storeLng: number;
+  maxKm: number; // jangkauan maksimal (area Malang)
+  baseFee: number; // tarif dasar
+  stepM: number; // kelipatan jarak (meter)
+  stepFee: number; // tambahan tiap kelipatan
+}
+
+export const DEFAULT_DELIVERY_RATES: DeliveryRates = {
+  storeLat: STORE_LOCATION.latitude,
+  storeLng: STORE_LOCATION.longitude,
+  maxKm: 15,
+  baseFee: 2000,
+  stepM: 100,
+  stepFee: 200,
+};
 
 // Rumus Haversine: jarak garis lurus antara 2 titik di permukaan bumi (km)
 export function getDistanceKm(
@@ -34,23 +54,42 @@ export function getDistanceKm(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+// Ongkir = tarif dasar + tarif per kelipatan jarak (dibulatkan ke atas)
+// Rumus yang sama dipakai server (set_order_delivery di supabase-delivery.sql)
+export function deliveryFeeForKm(
+  km: number,
+  rates: DeliveryRates = DEFAULT_DELIVERY_RATES,
+): number {
+  const steps = Math.ceil((km * 1000) / rates.stepM);
+  return rates.baseFee + steps * rates.stepFee;
+}
+
 // Ongkir kurir toko berdasarkan jarak dari toko
 export function getShippingByDistance(
   latitude: number,
   longitude: number,
+  rates: DeliveryRates = DEFAULT_DELIVERY_RATES,
 ): DistanceShipping {
   const distanceKm = getDistanceKm(
-    STORE_LOCATION.latitude,
-    STORE_LOCATION.longitude,
+    rates.storeLat,
+    rates.storeLng,
     latitude,
     longitude,
   );
-
-  if (distanceKm <= 3)
-    return { distanceKm, deliverable: true, cost: 0, estimate: "30 menit" };
-  if (distanceKm <= 10)
-    return { distanceKm, deliverable: true, cost: 8000, estimate: "1 jam" };
-  if (distanceKm <= 25)
-    return { distanceKm, deliverable: true, cost: 15000, estimate: "2 jam" };
-  return { distanceKm, deliverable: false, cost: 0, estimate: "-" };
+  if (distanceKm > rates.maxKm)
+    return { distanceKm, deliverable: false, cost: 0, estimate: "-" };
+  // Perkiraan waktu: 15 menit persiapan + ±3 menit per km (motor dalam kota)
+  const minutes = Math.round((15 + distanceKm * 3) / 5) * 5;
+  return {
+    distanceKm,
+    deliverable: true,
+    cost: deliveryFeeForKm(distanceKm, rates),
+    estimate: `±${minutes} menit`,
+  };
 }
+
+// 4.236 -> "4,2 km", 0.35 -> "350 m"
+export const formatDistance = (km: number): string =>
+  km < 1
+    ? `${Math.round(km * 1000)} m`
+    : `${km.toLocaleString("id-ID", { maximumFractionDigits: 1 })} km`;

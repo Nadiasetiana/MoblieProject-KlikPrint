@@ -5,14 +5,15 @@
 // pesanan sebagai "sudah diambil".
 // Isi QR: "KLIKPRINT:<id pesanan>" (dibuat & dibaca oleh fungsi di bawah)
 // =====================================================================
-import { View, Text, StyleSheet } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 import type { Palette } from "../constants/palette";
 
 const QR_PREFIX = "KLIKPRINT:";
 
 // id pesanan -> teks QR
-export const toPickupPayload = (orderId: string): string => `${QR_PREFIX}${orderId}`;
+export const toPickupPayload = (orderId: string): string =>
+  `${QR_PREFIX}${orderId}`;
 
 // Teks hasil scan -> id pesanan (null kalau bukan QR KlikPrint)
 export const parsePickupPayload = (data: string): string | null => {
@@ -26,18 +27,25 @@ type Props = {
   orderId: string;
   code: string; // kode pendek, contoh "KP-3F9A2C"
   c: Palette;
+  hint?: string; // FITUR PENGANTARAN: teks petunjuk lain untuk pesanan yang diantar
 };
 
-export default function PickupQR({ orderId, code, c }: Props) {
+export default function PickupQR({ orderId, code, c, hint }: Props) {
   return (
     <View style={styles.wrap}>
       {/* QR selalu hitam di atas putih supaya mudah dipindai, juga di mode gelap */}
       <View style={styles.qrBox}>
-        <QRCode value={toPickupPayload(orderId)} size={180} color="#000000" backgroundColor="#FFFFFF" />
+        <QRCode
+          value={toPickupPayload(orderId)}
+          size={180}
+          color="#000000"
+          backgroundColor="#FFFFFF"
+        />
       </View>
       <Text style={[styles.code, { color: c.text }]}>{code}</Text>
       <Text style={[styles.hint, { color: c.muted }]}>
-        Tunjukkan QR ini ke kasir saat mengambil pesanan. Kalau QR tidak terbaca, sebutkan kode di atas.
+        {hint ??
+          "Tunjukkan QR ini ke kasir saat mengambil pesanan. Kalau QR tidak terbaca, sebutkan kode di atas."}
       </Text>
     </View>
   );
