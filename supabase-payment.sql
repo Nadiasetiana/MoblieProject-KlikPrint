@@ -15,7 +15,7 @@ alter table public.orders add constraint orders_payment_status_check
 
 -- 2. Info rekening / e-wallet toko (diatur admin di halaman Atur Toko)
 alter table public.shop_settings add column if not exists payment_info text
-  default 'Transfer ke BCA 1234567890 a.n. KlikPrint, atau DANA/OVO 081234567890.';
+  default 'Transfer ke BCA 1234567890 a.n. KlikPrint, atau ShopeePay/Gopay 085852167180.';
 
 alter table public.shop_settings drop constraint if exists shop_settings_payment_info_check;
 alter table public.shop_settings add constraint shop_settings_payment_info_check
