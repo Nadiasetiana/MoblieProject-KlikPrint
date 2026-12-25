@@ -23,6 +23,9 @@ import { services } from "../data/services";
 import type { Product } from "../types/product";
 import { getProducts } from "../services/api";
 
+import * as DocumentPicker from "expo-document-picker";
+import * as Haptics from "expo-haptics";
+
 // Fungsi menentukan warna status pesanan
 const getStatusColor = (status: OrderStatus) => {
   if (status === "selesai") return "#0bb647";
@@ -40,6 +43,10 @@ export default function Index() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // State dokumen yang dipilih
+  const [selectedDocument, setSelectedDocument] =
+    useState<DocumentPicker.DocumentPickerAsset | null>(null);
 
   // Mengambil produk dari API
   async function loadProducts() {
@@ -78,6 +85,42 @@ export default function Index() {
       );
     }
   };
+
+  // Memilih dokumen dari perangkat
+const pickDocument = async () => {
+  try {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: [
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "image/*",
+      ],
+      copyToCacheDirectory: true,
+    });
+
+    if (!result.assets || result.assets.length === 0) return;
+
+    const document = result.assets[0];
+
+    setSelectedDocument(document);
+
+    await Haptics.selectionAsync();
+  } catch (error) {
+    Alert.alert(
+      "Gagal",
+      "Dokumen tidak berhasil dipilih."
+    );
+  }
+};
+
+  // Menghapus dokumen yang dipilih
+const removeDocument = async () => {
+  setSelectedDocument(null);
+  await Haptics.impactAsync(
+    Haptics.ImpactFeedbackStyle.Light
+  );
+};
 
   // Pengaturan warna berdasarkan tema
   const backgroundColor = darkMode ? "#101827" : "#f6f3f5";
@@ -215,6 +258,68 @@ export default function Index() {
           </View>
         </Pressable>
       ))}
+
+      {/* Pilih Dokumen untuk Dicetak */}
+<Text style={[styles.sectionTitle, { color: textColor }]}>
+  Dokumen untuk Dicetak
+</Text>
+
+<View
+  style={{
+    backgroundColor: cardColor,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  }}
+>
+  <Pressable
+    onPress={pickDocument}
+    style={{
+      backgroundColor: "#210a43",
+      padding: 14,
+      borderRadius: 10,
+      alignItems: "center",
+    }}
+  >
+    <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+      Pilih Dokumen
+    </Text>
+  </Pressable>
+
+  {selectedDocument && (
+    <View style={{ marginTop: 14 }}>
+      <Text style={{ color: textColor, fontWeight: "bold" }}>
+        {selectedDocument.name}
+      </Text>
+
+      <Text style={{ color: subtitleColor, marginTop: 4 }}>
+        Tipe: {selectedDocument.mimeType ?? "Tidak diketahui"}
+      </Text>
+
+      <Text style={{ color: subtitleColor, marginTop: 4 }}>
+        Ukuran:{" "}
+        {selectedDocument.size
+          ? `${(selectedDocument.size / 1024).toFixed(2)} KB`
+          : "Tidak diketahui"}
+      </Text>
+
+      <Pressable
+        onPress={removeDocument}
+        style={{
+          backgroundColor: "#E85D75",
+          padding: 10,
+          borderRadius: 8,
+          marginTop: 12,
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ color: "#FFFFFF", fontWeight: "bold" }}>
+          Hapus Dokumen
+        </Text>
+      </Pressable>
+    </View>
+  )}
+</View>
 
       {/* Rekomendasi Produk dari API */}
       <Text style={[styles.sectionTitle, { color: textColor }]}>
