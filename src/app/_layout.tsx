@@ -1,11 +1,17 @@
 import { Stack, useRouter, useSegments } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
 import { AuthProvider, useAuth } from "../constants/authcontext";
 import { NotificationProvider } from "../constants/notificationcontext";
 import { OrderProvider } from "../constants/ordercontext";
 import { getPalette } from "../constants/palette";
 import { ThemeProvider, useTheme } from "../constants/themecontext";
+
+// SPLASH SCREEN: logo KlikPrint tetap tampil sampai sesi login selesai dibaca
+// (tanpa ini splash langsung hilang begitu JavaScript siap, lalu layar kosong)
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ duration: 400, fade: true });
 
 // =====================================================================
 // ROUTE PROTECTION GUARD
@@ -17,6 +23,11 @@ function RootNavigator() {
   const router = useRouter();
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
+
+  // Sesi sudah terbaca -> tutup splash (dengan efek fade)
+  useEffect(() => {
+    if (!isLoading) SplashScreen.hideAsync().catch(() => {});
+  }, [isLoading]);
 
   useEffect(() => {
     // RULE 1: masih membaca sesi tersimpan -> jangan redirect dulu
@@ -75,10 +86,20 @@ function RootNavigator() {
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
       </Stack>
 
-      {/* Layar loading selama sesi tersimpan dibaca, supaya tidak berkedip */}
+      {/* Layar loading (sama seperti splash) selama sesi tersimpan dibaca */}
       {isLoading ? (
-        <View style={[loadingStyles.overlay, { backgroundColor: c.bg }]}>
-          <ActivityIndicator size="large" color={c.primary} />
+        <View style={loadingStyles.overlay}>
+          <Image
+            source={require("../../assets/images/splash-icon.png")}
+            style={loadingStyles.logo}
+            resizeMode="contain"
+          />
+          <Text style={loadingStyles.brand}>KlikPrint</Text>
+          <ActivityIndicator
+            size="small"
+            color="#FCA311"
+            style={{ marginTop: 18 }}
+          />
         </View>
       ) : null}
     </>
@@ -107,8 +128,16 @@ const loadingStyles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: "#f6f0f4",
+    backgroundColor: "#14213D", // sama dengan warna splash di app.json
     alignItems: "center",
     justifyContent: "center",
+  },
+  logo: { width: 200, height: 200 },
+  brand: {
+    color: "#FBF5EA",
+    fontSize: 24,
+    fontWeight: "800",
+    marginTop: -12,
+    letterSpacing: 0.5,
   },
 });
