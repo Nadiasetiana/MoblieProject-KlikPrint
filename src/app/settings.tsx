@@ -12,15 +12,15 @@ import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    AppState,
-    Linking,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    View,
+  ActivityIndicator,
+  AppState,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
 } from "react-native";
 import { GlassBackground, GlassFill } from "../components/Glass";
 import TimeStepper from "../components/TimeStepper";
@@ -30,19 +30,19 @@ import { useOrders } from "../constants/ordercontext";
 import { getInitials, getPalette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
 import {
-    DEFAULT_PREFS,
-    formatTime,
-    loadPrefs,
-    savePrefs,
-    type NotificationPrefs,
+  DEFAULT_PREFS,
+  formatTime,
+  loadPrefs,
+  savePrefs,
+  type NotificationPrefs,
 } from "../services/notificationPrefs";
 import {
-    cancelDailyReminder,
-    ensureNotificationPermission,
-    getPermissionState,
-    notificationsSupported,
-    scheduleDailyReminder,
-    type PermissionState,
+  cancelDailyReminder,
+  ensureNotificationPermission,
+  getPermissionState,
+  notificationsSupported,
+  scheduleDailyReminder,
+  type PermissionState,
 } from "../services/notifications";
 
 const REMINDER_OPTIONS = [15, 30, 60]; // menit
@@ -53,8 +53,13 @@ export default function SettingsPage() {
   const c = getPalette(darkMode);
   const { user, signOut } = useAuth();
   const { isAdmin } = useOrders();
-  const { statusPushEnabled, setStatusPushEnabled, tokenSaved } =
-    useNotifications();
+  const {
+    statusPushEnabled,
+    setStatusPushEnabled,
+    tokenSaved,
+    tokenError,
+    registering,
+  } = useNotifications();
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [permission, setPermission] = useState<PermissionState>("undetermined");
@@ -360,7 +365,7 @@ export default function SettingsPage() {
               desc={
                 isAdmin
                   ? "Push dari server saat pelanggan membuat pesanan"
-                  : `Push dari toko: dicetak, siap, diambil, dibatalkan${statusPushEnabled ? (tokenSaved ? " · token tersimpan" : " · menyimpan token…") : ""}`
+                  : `Push dari toko: dicetak, siap, diambil, dibatalkan${statusPushEnabled ? (tokenSaved ? " · token tersimpan" : registering ? " · menyimpan token…" : tokenError ? ` · ${tokenError}` : "") : ""}`
               }
               value={statusPushEnabled}
               onChange={toggleStatusPush}

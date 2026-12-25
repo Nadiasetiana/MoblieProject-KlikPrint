@@ -3,32 +3,38 @@
 // 1. Admin memindai QR di HP pelanggan (atau mengetik kode KP-XXXXXX)
 // 2. Pesanan yang cocok ditampilkan beserta statusnya
 // 3. Kalau statusnya "siap", admin menekan "Konfirmasi Sudah Diambil"
+//    (pesanan antar: "Konfirmasi Sudah Sampai", dipindai kurir di lokasi pelanggan)
 //    -> status jadi "selesai" (pelanggan otomatis dapat push dari server)
 // Kamera memakai expo-camera (CameraView + barcodeScannerSettings).
 // =====================================================================
 import { Ionicons } from "@expo/vector-icons";
 import {
-    CameraView,
-    useCameraPermissions,
-    type BarcodeScanningResult,
+  CameraView,
+  useCameraPermissions,
+  type BarcodeScanningResult,
 } from "expo-camera";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { GlassBackground, GlassFill } from "../components/Glass";
 import { parsePickupPayload } from "../components/PickupQR";
 import { useOrders } from "../constants/ordercontext";
 import { getPalette, getStatusStyle } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
-import { formatRupiah } from "../data/service";
+import {
+  DELIVERY_PAY_METHOD_LABEL,
+  formatRupiah,
+  FULFILLMENT_LABEL,
+  PAYMENT_STATUS_LABEL,
+} from "../data/service";
 
 type ScanState =
   | { kind: "idle" } // kamera aktif, menunggu QR
@@ -97,7 +103,9 @@ export default function ScanPickupPage() {
     setMessage("");
     try {
       await setStatus(order.id, "selesai");
-      setMessage(`Pesanan ${order.code} ditandai sudah diambil.`);
+      setMessage(
+        `Pesanan ${order.code} ditandai sudah ${order.fulfillment === "antar" ? "sampai" : "diambil"}.`,
+      );
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "Gagal mengubah status.");
     } finally {
@@ -221,6 +229,7 @@ export default function ScanPickupPage() {
     const status = getStatusStyle(order.status, c);
     const ready = order.status === "siap";
     const done = order.status === "selesai";
+    const isAntar = order.fulfillment === "antar"; // FITUR PENGANTARAN
 
     return (
       <View style={[styles.card, card]}>
@@ -266,11 +275,39 @@ export default function ScanPickupPage() {
           </View>
         ) : null}
         <View style={styles.row}>
-          <Text style={[styles.meta, { color: c.muted }]}>Total</Text>
+          <Text style={[styles.meta, { color: c.muted }]}>Total cetak</Text>
           <Text style={[styles.value, { color: c.primary, fontSize: 17 }]}>
             {formatRupiah(order.total)}
           </Text>
         </View>
+        {/* FITUR PENGANTARAN: kurir tahu ongkir sudah lunas atau harus ditagih tunai */}
+        <View style={styles.row}>
+          <Text style={[styles.meta, { color: c.muted }]}>Pengambilan</Text>
+          <Text style={[styles.value, { color: c.text }]}>
+            {FULFILLMENT_LABEL[order.fulfillment ?? "ambil"]}
+          </Text>
+        </View>
+        {isAntar ? (
+          <View style={styles.row}>
+            <Text style={[styles.meta, { color: c.muted }]}>Ongkir</Text>
+            <Text
+              style={[
+                styles.value,
+                {
+                  color:
+                    order.deliveryPayStatus === "lunas" ? c.success : c.warning,
+                },
+              ]}
+            >
+              {formatRupiah(order.deliveryFee ?? 0)} ·{" "}
+              {order.deliveryPayStatus === "lunas"
+                ? "Lunas"
+                : order.deliveryPayMethod === "tunai"
+                  ? "Tagih tunai"
+                  : `${DELIVERY_PAY_METHOD_LABEL[order.deliveryPayMethod ?? "qris"]} ${PAYMENT_STATUS_LABEL[order.deliveryPayStatus ?? "belum_bayar"].toLowerCase()}`}
+            </Text>
+          </View>
+        ) : null}
 
         {ready ? (
           <Pressable
@@ -286,9 +323,15 @@ export default function ScanPickupPage() {
               <ActivityIndicator color="#FFFFFF" />
             ) : (
               <>
-                <Ionicons name="bag-check" size={18} color="#FFFFFF" />
+                <Ionicons
+                  name={isAntar ? "bicycle" : "bag-check"}
+                  size={18}
+                  color="#FFFFFF"
+                />
                 <Text style={[styles.buttonText, { color: "#FFFFFF" }]}>
-                  Konfirmasi Sudah Diambil
+                  {isAntar
+                    ? "Konfirmasi Sudah Sampai"
+                    : "Konfirmasi Sudah Diambil"}
                 </Text>
               </>
             )}
@@ -305,10 +348,10 @@ export default function ScanPickupPage() {
             ]}
           >
             {done
-              ? "Pesanan ini sudah diambil."
+              ? `Pesanan ini sudah ${isAntar ? "sampai" : "diambil"}.`
               : order.status === "dibatalkan"
                 ? "Pesanan ini dibatalkan."
-                : "Pesanan belum siap diambil. Selesaikan cetakannya dulu."}
+                : `Pesanan belum siap ${isAntar ? "diantar" : "diambil"}. Selesaikan cetakannya dulu.`}
           </Text>
         )}
         {message ? (
