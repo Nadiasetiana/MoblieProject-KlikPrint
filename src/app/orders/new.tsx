@@ -13,6 +13,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import SuccessOverlay from "../../components/SuccessOverlay"; // FITUR ANIMASI SUKSES
 import { useOrders } from "../../constants/ordercontext";
 import { getPalette } from "../../constants/palette";
 import { useTheme } from "../../constants/themecontext";
@@ -29,6 +30,7 @@ import {
   type PaymentMethod,
 } from "../../data/service";
 import { validateVoucher, type Voucher } from "../../services/api";
+import { toOrderCode } from "../../services/orderApi";
 // MODUL 5: library akses perangkat
 import * as DocumentPicker from "expo-document-picker"; // pilih file dari penyimpanan HP
 import * as ImagePicker from "expo-image-picker"; // pilih foto dari galeri (library lain)
@@ -170,6 +172,20 @@ export default function NewOrderPage() {
   // Simpan ke Supabase
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // FITUR ANIMASI SUKSES: pesanan yang baru terkirim (null = belum ada)
+  const [success, setSuccess] = useState<{
+    id: string;
+    code: string;
+    title: string;
+  } | null>(null);
+  const leaving = useRef(false); // cegah pindah halaman dua kali (tombol + otomatis)
+
+  const goToDetail = () => {
+    if (!success || leaving.current) return;
+    leaving.current = true;
+    // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
+    router.replace({ pathname: "/orders/[id]", params: { id: success.id } });
+  };
 
   const selectedService =
     services.find((s) => s.id === serviceId) ?? services[0];
@@ -442,8 +458,8 @@ export default function NewOrderPage() {
         voucherCode: usedVoucher?.code,
         attachment: attachment ?? undefined, // MODUL 5: file ikut tersimpan di pesanan
       });
-      // router.replace(): form diganti halaman detail, jadi tombol back tidak kembali ke form
-      router.replace({ pathname: "/orders/[id]", params: { id: newId } });
+      // FITUR ANIMASI SUKSES: tampilkan centang + konfeti dulu, lalu ke Detail Pesanan
+      setSuccess({ id: newId, code: toOrderCode(newId), title: title.trim() });
     } catch (err) {
       // FITUR STORAGE: pesan dari unggah file (mis. "File gagal diunggah: ...") ditampilkan apa adanya
       const message =
@@ -1273,6 +1289,14 @@ export default function NewOrderPage() {
           <Text style={[styles.cancelText, { color: c.muted }]}>Batal</Text>
         </Pressable>
       </ScrollView>
+
+      {/* FITUR ANIMASI SUKSES */}
+      <SuccessOverlay
+        visible={!!success}
+        code={success?.code}
+        title={success?.title}
+        onDone={goToDetail}
+      />
 
       {/* ---------- RINGKASAN (menempel di bawah) ---------- */}
       <View

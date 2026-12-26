@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import AdminDashboard from "../components/AdminDashboard";
 import { GlassBackground, GlassFill } from "../components/Glass";
+import { OrderListSkeleton } from "../components/Skeleton"; // FITUR SKELETON
 import { useAuth } from "../constants/authcontext";
 import { useOrders } from "../constants/ordercontext";
 import { getInitials, getPalette, getStatusStyle } from "../constants/palette";
@@ -429,12 +430,8 @@ export default function Index() {
             </Text>
           </View>
 
-          {ordersLoading ? (
-            <ActivityIndicator
-              color={c.primary}
-              style={{ marginVertical: 20 }}
-            />
-          ) : null}
+          {/* FITUR SKELETON: kerangka kartu berkilau selama pesanan dimuat */}
+          {ordersLoading ? <OrderListSkeleton c={c} count={3} /> : null}
           {ordersError ? (
             <Text style={[styles.bannerSub, { color: c.danger }]}>
               {ordersError}

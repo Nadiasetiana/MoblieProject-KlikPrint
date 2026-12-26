@@ -68,6 +68,13 @@
         {
           "color": "#14213D"
         }
+      ],
+      "expo-sharing",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "KlikPrint memakai Face ID untuk membuka kunci aplikasi."
+        }
       ]
     ],
     "experiments": {

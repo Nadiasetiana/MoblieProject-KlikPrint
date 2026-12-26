@@ -7,6 +7,7 @@
 // Semua akun boleh membaca, hanya admin yang boleh menyimpan (dijaga RLS).
 // =====================================================================
 import { supabase } from "../lib/supabase";
+import { normalizeWhatsapp } from "./contact"; // FITUR CHAT TOKO
 import type { DeliveryRates } from "./location";
 
 export interface ShopSettings {
@@ -36,6 +37,7 @@ export interface ShopSettings {
   deliveryStepM: number; // kelipatan jarak (meter), mis. tiap 100 m
   deliveryStepFee: number; // tambahan ongkir tiap kelipatan (Rp)
   qrisUrl: string; // gambar QRIS toko untuk bayar ongkir
+  whatsapp: string; // FITUR CHAT TOKO: nomor WA toko, format 62xxxx
 }
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
@@ -65,6 +67,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   deliveryStepM: 100,
   deliveryStepFee: 200,
   qrisUrl: "",
+  whatsapp: "6285852167180", // FITUR CHAT TOKO: nomor WA toko, format 62xxxx
 };
 
 interface ShopSettingsRow {
@@ -92,6 +95,7 @@ interface ShopSettingsRow {
   delivery_step_m?: number;
   delivery_step_fee?: number;
   qris_url?: string | null;
+  whatsapp?: string | null;
 }
 
 export async function fetchShopSettings(): Promise<ShopSettings> {
@@ -132,12 +136,16 @@ export async function fetchShopSettings(): Promise<ShopSettings> {
     deliveryStepFee:
       row.delivery_step_fee ?? DEFAULT_SHOP_SETTINGS.deliveryStepFee,
     qrisUrl: row.qris_url ?? "",
+    whatsapp: row.whatsapp ?? DEFAULT_SHOP_SETTINGS.whatsapp,
   };
 }
 
 export async function saveShopSettings(s: ShopSettings): Promise<void> {
   if (s.closeTime <= s.openTime)
     throw new Error("Jam tutup harus lebih akhir dari jam buka.");
+  const whatsapp = normalizeWhatsapp(s.whatsapp); // FITUR CHAT TOKO
+  if (!/^[0-9]{9,15}$/.test(whatsapp))
+    throw new Error("Nomor WhatsApp toko belum benar. Contoh: 085852167180.");
   const { data, error } = await supabase
     .from("shop_settings")
     .update({
@@ -166,6 +174,7 @@ export async function saveShopSettings(s: ShopSettings): Promise<void> {
       delivery_step_m: s.deliveryStepM,
       delivery_step_fee: s.deliveryStepFee,
       qris_url: s.qrisUrl || null,
+      whatsapp, // FITUR CHAT TOKO (supabase-extra.sql)
       updated_at: new Date().toISOString(),
     })
     .eq("id", 1)

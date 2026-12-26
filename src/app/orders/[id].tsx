@@ -51,6 +51,14 @@ import { formatOpenAt } from "../../services/shopSettingsApi"; // FITUR JAM BUKA
 import PaymentCard from "../../components/PaymentCard";
 // FITUR PENGANTARAN: ongkir punya kartu bayar sendiri
 import DeliveryPaymentCard from "../../components/DeliveryPaymentCard";
+// FITUR TAMBAHAN: rating, struk PDF, chat toko
+import RatingCard from "../../components/RatingCard";
+import { chatShop } from "../../services/contact";
+import { shareReceipt } from "../../services/receipt";
+import {
+  DEFAULT_SHOP_SETTINGS,
+  fetchShopSettings,
+} from "../../services/shopSettingsApi";
 
 // Waktu awal pilihan: 1 jam dari sekarang, dibulatkan ke 15 menit berikutnya
 const defaultPickupTime = () => {
@@ -107,6 +115,36 @@ export default function OrderDetailPage() {
   const [fileMessage, setFileMessage] = useState("");
   const filePath = order?.attachment?.path;
   const isImage = !!order?.attachment?.mimeType?.startsWith("image/");
+
+  // FITUR STRUK & CHAT TOKO
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptMsg, setReceiptMsg] = useState("");
+  const [shopWa, setShopWa] = useState(DEFAULT_SHOP_SETTINGS.whatsapp);
+  useEffect(() => {
+    fetchShopSettings()
+      .then((s) => setShopWa(s.whatsapp))
+      .catch(() => {});
+  }, []);
+
+  const downloadReceipt = async () => {
+    if (!order) return;
+    setReceiptBusy(true);
+    setReceiptMsg("");
+    try {
+      await shareReceipt(order);
+    } catch (err) {
+      setReceiptMsg(err instanceof Error ? err.message : "Struk gagal dibuat.");
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
+
+  const openChat = () => {
+    if (!order) return;
+    chatShop(shopWa, order).catch(() =>
+      setReceiptMsg("WhatsApp tidak bisa dibuka di perangkat ini."),
+    );
+  };
 
   // FITUR ANTREAN: info antrean, diperbarui saat status berubah & setiap 30 detik
   const [queue, setQueue] = useState<QueueInfo | null>(null);
@@ -983,6 +1021,53 @@ export default function OrderDetailPage() {
             ) : null}
           </View>
         ) : null}
+
+        {/* ---------- FITUR RATING: ulasan setelah pesanan selesai ---------- */}
+        {order.status === "selesai" ? (
+          <View style={[styles.card, card]}>
+            <GlassFill />
+            <RatingCard key={order.id} order={order} isAdmin={isAdmin} c={c} />
+          </View>
+        ) : null}
+
+        {/* ---------- FITUR STRUK PDF & CHAT TOKO ---------- */}
+        <View style={[styles.fileActions, { marginTop: 0 }]}>
+          <Pressable
+            style={[styles.fileButton, { backgroundColor: c.accent }]}
+            onPress={downloadReceipt}
+            disabled={receiptBusy}
+          >
+            {receiptBusy ? (
+              <ActivityIndicator color={c.onAccent} />
+            ) : (
+              <>
+                <Ionicons name="receipt-outline" size={17} color={c.onAccent} />
+                <Text style={[styles.fileButtonText, { color: c.onAccent }]}>
+                  Unduh Struk
+                </Text>
+              </>
+            )}
+          </Pressable>
+          {!isAdmin ? (
+            <Pressable
+              style={[styles.fileButton, { backgroundColor: "#25D366" }]}
+              onPress={openChat}
+            >
+              <Ionicons name="logo-whatsapp" size={17} color="#FFFFFF" />
+              <Text style={[styles.fileButtonText, { color: "#FFFFFF" }]}>
+                Chat Toko
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        {receiptMsg ? (
+          <Text
+            style={[styles.errorText, { color: c.danger, marginBottom: 6 }]}
+          >
+            {receiptMsg}
+          </Text>
+        ) : null}
+        <View style={{ height: 10 }} />
 
         {/* FITUR PESAN ULANG: pelanggan memesan lagi dengan file & opsi yang sama */}
         {!isAdmin &&
