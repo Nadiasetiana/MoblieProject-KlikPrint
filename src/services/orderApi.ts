@@ -55,6 +55,9 @@ interface OrderRow {
   delivery_pay_status: PaymentStatus | null;
   delivery_proof_path: string | null;
   delivery_paid_at: string | null;
+  rating: number | null; // FITUR RATING (supabase-extra.sql)
+  review: string | null;
+  rated_at: string | null;
 }
 
 // Data yang dikirim saat membuat pesanan (id & status dibuat oleh database)
@@ -112,6 +115,9 @@ const fromRow = (row: OrderRow): Order => ({
   deliveryPaidAt: row.delivery_paid_at ?? undefined, // FITUR PENGANTARAN
   discount: row.discount ?? undefined,
   voucherCode: row.voucher_code ?? undefined,
+  rating: row.rating ?? undefined, // FITUR RATING
+  review: row.review ?? undefined,
+  ratedAt: row.rated_at ?? undefined,
   attachment: row.file_name
     ? {
         name: row.file_name,
@@ -289,4 +295,18 @@ export function subscribeOrders(onChange: () => void): () => void {
   return () => {
     supabase.removeChannel(channel);
   };
+}
+
+// FITUR RATING: pelanggan memberi bintang & ulasan (dicek di server: milik sendiri & sudah selesai)
+export async function submitReview(
+  orderId: string,
+  rating: number,
+  review: string,
+): Promise<void> {
+  const { error } = await supabase.rpc("submit_review", {
+    p_order_id: orderId,
+    p_rating: rating,
+    p_review: review,
+  });
+  if (error) throw new Error(error.message);
 }

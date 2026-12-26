@@ -28,6 +28,7 @@ import {
 } from "../data/service";
 import { formatDistance } from "../services/location"; // FITUR PENGANTARAN
 import { GlassBackground, GlassFill } from "./Glass";
+import { OrderListSkeleton } from "./Skeleton"; // FITUR SKELETON
 
 type Filter = "semua" | OrderStatus;
 
@@ -273,12 +274,9 @@ export default function AdminDashboard() {
             <Text style={[styles.errorText, { color: c.danger }]}>{error}</Text>
           ) : null}
 
+          {/* FITUR SKELETON: kerangka kartu berkilau selama pesanan dimuat */}
           {loading ? (
-            <ActivityIndicator
-              size="large"
-              color={c.primary}
-              style={{ marginTop: 32 }}
-            />
+            <OrderListSkeleton c={c} count={4} />
           ) : shown.length === 0 ? (
             <View style={styles.empty}>
               <Ionicons name="file-tray-outline" size={40} color={c.muted} />

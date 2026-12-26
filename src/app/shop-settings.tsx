@@ -614,6 +614,35 @@ export default function ShopSettingsPage() {
               multiline
             />
           </View>
+
+          {/* FITUR CHAT TOKO: nomor WhatsApp toko */}
+          <Text style={[styles.cardTitle, { color: c.text, marginTop: 16 }]}>
+            WhatsApp toko
+          </Text>
+          <Text style={[styles.hint, { color: c.muted }]}>
+            Dipakai tombol "Chat Toko" di Detail Pesanan pelanggan.
+          </Text>
+          <View>
+            <TextInput
+              style={[
+                styles.noteInput,
+                {
+                  backgroundColor: c.surfaceAlt,
+                  color: c.text,
+                  borderColor: c.border,
+                  minHeight: 0,
+                },
+              ]}
+              placeholder="Contoh: 081234567890"
+              placeholderTextColor={c.muted}
+              value={settings.whatsapp}
+              onChangeText={(t) =>
+                update("whatsapp", t.replace(/[^0-9+ -]/g, "").slice(0, 20))
+              }
+              keyboardType="phone-pad"
+              maxLength={20}
+            />
+          </View>
         </View>
 
         {/* ---------- FITUR PENGANTARAN ---------- */}
@@ -959,6 +988,7 @@ export default function ShopSettingsPage() {
               storeLat: prev.storeLat,
               storeLng: prev.storeLng,
               qrisUrl: prev.qrisUrl,
+              whatsapp: prev.whatsapp,
             }))
           }
         >

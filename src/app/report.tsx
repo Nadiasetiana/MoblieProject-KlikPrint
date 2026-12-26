@@ -8,19 +8,25 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-    Pressable,
-    RefreshControl,
-    ScrollView,
-    Share,
-    StyleSheet,
-    Text,
-    View,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { GlassBackground, GlassFill } from "../components/Glass";
+import { Stars } from "../components/RatingCard"; // FITUR RATING
 import { useOrders } from "../constants/ordercontext";
 import { getPalette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
-import { buildReport, PERIODS, type PeriodKey } from "../data/report";
+import {
+  buildReport,
+  PERIODS,
+  periodStart,
+  type PeriodKey,
+} from "../data/report";
 import { formatRupiah } from "../data/service";
 
 // 1500000 -> "1,5 jt", 25000 -> "25 rb" (untuk label grafik yang sempit)
@@ -42,6 +48,21 @@ export default function ReportPage() {
   // useMemo: laporan dihitung ulang hanya saat pesanan / periode berubah
   const report = useMemo(() => buildReport(orders, period), [orders, period]);
   const periodLabel = PERIODS.find((p) => p.key === period)?.label ?? "";
+  // FITUR RATING: rata-rata bintang & ulasan terbaru pada periode terpilih
+  const ratings = useMemo(() => {
+    const start = periodStart(period);
+    const rated = orders
+      .filter((o) => o.rating && o.ratedAt && new Date(o.ratedAt) >= start)
+      .sort((a, b) => (b.ratedAt ?? "").localeCompare(a.ratedAt ?? ""));
+    const avg = rated.length
+      ? rated.reduce((sum, o) => sum + (o.rating ?? 0), 0) / rated.length
+      : 0;
+    return {
+      count: rated.length,
+      avg,
+      latest: rated.filter((o) => o.review).slice(0, 3),
+    };
+  }, [orders, period]);
   const maxDay = Math.max(1, ...report.days.map((d) => d.revenue));
   const maxService = Math.max(1, ...report.services.map((s) => s.count));
   // Kalau hari banyak (30 hari), label tanggal ditampilkan selang-seling
@@ -206,6 +227,59 @@ export default function ReportPage() {
               </Text>
             </View>
           ))}
+        </View>
+
+        {/* ---------- FITUR RATING: kepuasan pelanggan ---------- */}
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <Text style={[styles.cardTitle, { color: c.text }]}>
+            Kepuasan pelanggan
+          </Text>
+          {ratings.count ? (
+            <>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
+                <Text
+                  style={{ fontSize: 34, fontWeight: "800", color: c.text }}
+                >
+                  {ratings.avg.toFixed(1).replace(".", ",")}
+                </Text>
+                <View>
+                  <Stars value={Math.round(ratings.avg)} size={18} />
+                  <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+                    dari {ratings.count} ulasan
+                  </Text>
+                </View>
+              </View>
+              {ratings.latest.map((o) => (
+                <View
+                  key={o.id}
+                  style={{
+                    marginTop: 10,
+                    borderTopWidth: 1,
+                    borderColor: c.border,
+                    paddingTop: 8,
+                  }}
+                >
+                  <Text
+                    style={{ color: c.text, fontStyle: "italic" }}
+                    numberOfLines={2}
+                  >
+                    "{o.review}"
+                  </Text>
+                  <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>
+                    {"★".repeat(o.rating ?? 0)} ·{" "}
+                    {o.customerName ?? "Pelanggan"} · {o.code}
+                  </Text>
+                </View>
+              ))}
+            </>
+          ) : (
+            <Text style={{ color: c.muted }}>
+              Belum ada ulasan pada periode ini.
+            </Text>
+          )}
         </View>
 
         {/* ---------- GRAFIK PENDAPATAN PER HARI ---------- */}

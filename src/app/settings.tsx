@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   AppState,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -29,6 +30,11 @@ import { useNotifications } from "../constants/notificationcontext";
 import { useOrders } from "../constants/ordercontext";
 import { getInitials, getPalette } from "../constants/palette";
 import { useTheme } from "../constants/themecontext";
+import {
+  getBiometricSupport,
+  setAppLock,
+  useAppLockEnabled,
+} from "../services/biometric"; // FITUR KUNCI APLIKASI
 import {
   DEFAULT_PREFS,
   formatTime,
@@ -51,6 +57,32 @@ export default function SettingsPage() {
   const router = useRouter();
   const { darkMode, toggleTheme } = useTheme();
   const c = getPalette(darkMode);
+
+  // FITUR KUNCI APLIKASI
+  const lockEnabled = useAppLockEnabled();
+  const [lockLabel, setLockLabel] = useState("Sidik jari");
+  const [lockNote, setLockNote] = useState("");
+  const [lockBusy, setLockBusy] = useState(false);
+  useEffect(() => {
+    getBiometricSupport()
+      .then((s) => {
+        setLockLabel(s.label);
+        if (!s.ok) setLockNote(s.reason ?? "");
+      })
+      .catch(() => {});
+  }, []);
+  const toggleLock = async (v: boolean) => {
+    setLockBusy(true);
+    try {
+      setLockNote(await setAppLock(v));
+    } catch (err) {
+      setLockNote(
+        err instanceof Error ? err.message : "Gagal mengubah kunci aplikasi.",
+      );
+    } finally {
+      setLockBusy(false);
+    }
+  };
   const { user, signOut } = useAuth();
   const { isAdmin } = useOrders();
   const {
@@ -472,6 +504,25 @@ export default function SettingsPage() {
             title="Tema aplikasi"
             desc="Lihat pratinjau tema terang & gelap"
             onPress={() => router.push("/theme")}
+          />
+        </View>
+
+        {/* ---------- FITUR KUNCI APLIKASI ---------- */}
+        <Text style={[styles.section, { color: c.muted }]}>KEAMANAN</Text>
+        <View style={[styles.card, card]}>
+          <GlassFill />
+          <SwitchRow
+            icon="finger-print"
+            title={`Kunci dengan ${lockLabel}`}
+            desc={
+              lockNote ||
+              (lockEnabled
+                ? "Aplikasi meminta verifikasi saat dibuka"
+                : "Lindungi pesananmu dari orang lain")
+            }
+            value={!!lockEnabled}
+            onChange={toggleLock}
+            disabled={lockBusy || Platform.OS === "web"}
           />
         </View>
 

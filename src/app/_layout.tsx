@@ -2,6 +2,7 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect } from "react";
 import { ActivityIndicator, Image, StyleSheet, Text, View } from "react-native";
+import AppLock from "../components/AppLock"; // FITUR KUNCI SIDIK JARI / FACE ID
 import { AuthProvider, useAuth } from "../constants/authcontext";
 import { NotificationProvider } from "../constants/notificationcontext";
 import { OrderProvider } from "../constants/ordercontext";
@@ -109,6 +110,9 @@ function RootNavigator() {
           options={{ headerShown: false, animation: "fade" }}
         />
       </Stack>
+
+      {/* FITUR KUNCI APLIKASI: penutup sidik jari / Face ID */}
+      <AppLock />
 
       {/* Layar loading (sama seperti splash) selama sesi tersimpan dibaca */}
       {booting ? (

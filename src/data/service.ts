@@ -74,6 +74,9 @@ export interface Order {
   deliveryPaidAt?: string;
   discount?: number; // opsional: potongan dari kode promo
   voucherCode?: string; // opsional: kode promo yang dipakai
+  rating?: number; // FITUR RATING: bintang 1-5 dari pelanggan
+  review?: string; // FITUR RATING: ulasan singkat
+  ratedAt?: string; // FITUR RATING: waktu ulasan dikirim
   attachment?: Attachment; // MODUL 5: file yang akan dicetak
   // Data pemesan (dipakai di tampilan admin)
   customerName?: string;
