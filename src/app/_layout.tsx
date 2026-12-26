@@ -7,6 +7,7 @@ import { NotificationProvider } from "../constants/notificationcontext";
 import { OrderProvider } from "../constants/ordercontext";
 import { getPalette } from "../constants/palette";
 import { ThemeProvider, useTheme } from "../constants/themecontext";
+import { loadOnboarded, useOnboarded } from "../services/onboarding"; // FITUR ONBOARDING
 
 // SPLASH SCREEN: logo KlikPrint tetap tampil sampai sesi login selesai dibaca
 // (tanpa ini splash langsung hilang begitu JavaScript siap, lalu layar kosong)
@@ -23,15 +24,33 @@ function RootNavigator() {
   const router = useRouter();
   const { darkMode } = useTheme();
   const c = getPalette(darkMode);
+  const onboarded = useOnboarded(); // null = penanda onboarding belum dibaca
+  const booting = isLoading || onboarded === null;
 
-  // Sesi sudah terbaca -> tutup splash (dengan efek fade)
+  // FITUR ONBOARDING: baca penanda "pengenalan sudah dilihat" sekali saat dibuka
   useEffect(() => {
-    if (!isLoading) SplashScreen.hideAsync().catch(() => {});
-  }, [isLoading]);
+    loadOnboarded();
+  }, []);
+
+  // Sesi & penanda onboarding sudah terbaca -> tutup splash (dengan efek fade)
+  useEffect(() => {
+    if (!booting) SplashScreen.hideAsync().catch(() => {});
+  }, [booting]);
 
   useEffect(() => {
     // RULE 1: masih membaca sesi tersimpan -> jangan redirect dulu
-    if (isLoading) return;
+    if (booting) return;
+
+    // FITUR ONBOARDING: belum pernah melihat pengenalan -> tampilkan dulu
+    const inOnboarding = segments[0] === "onboarding";
+    if (!onboarded) {
+      if (!inOnboarding) router.replace("/onboarding");
+      return;
+    }
+    if (inOnboarding) {
+      router.replace(session ? "/" : "/login");
+      return;
+    }
 
     const inAuthGroup = segments[0] === "(auth)";
 
@@ -42,7 +61,7 @@ function RootNavigator() {
       // RULE 3: sudah login tapi masih di halaman login -> ke Home
       router.replace("/");
     }
-  }, [session, isLoading, segments]);
+  }, [session, booting, onboarded, segments]);
 
   return (
     <>
@@ -84,10 +103,15 @@ function RootNavigator() {
         {/* FITUR LAPORAN: ringkasan pendapatan untuk admin */}
         <Stack.Screen name="report" options={{ title: "Laporan Toko" }} />
         <Stack.Screen name="(auth)/login" options={{ headerShown: false }} />
+        {/* FITUR ONBOARDING: slide pengenalan sebelum login */}
+        <Stack.Screen
+          name="onboarding"
+          options={{ headerShown: false, animation: "fade" }}
+        />
       </Stack>
 
       {/* Layar loading (sama seperti splash) selama sesi tersimpan dibaca */}
-      {isLoading ? (
+      {booting ? (
         <View style={loadingStyles.overlay}>
           <Image
             source={require("../../assets/images/splash-icon.png")}

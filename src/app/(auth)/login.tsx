@@ -13,6 +13,7 @@ import { GlassBackground, GlassFill } from "../../components/Glass";
 import { getPalette } from "../../constants/palette";
 import { useTheme } from "../../constants/themecontext";
 import { supabase } from "../../lib/supabase";
+import { showOnboardingAgain } from "../../services/onboarding"; // FITUR ONBOARDING
 
 // Ubah pesan error Supabase (bahasa Inggris) menjadi bahasa Indonesia
 const translateError = (message: string): string => {
@@ -289,6 +290,17 @@ export default function LoginPage() {
               <Text style={[styles.link, { color: c.primary }]}>
                 {isRegistering ? "Masuk di sini" : "Daftar di sini"}
               </Text>
+            </Text>
+          </Pressable>
+
+          {/* FITUR ONBOARDING: buka lagi slide pengenalan (berguna saat demo) */}
+          <Pressable
+            onPress={showOnboardingAgain}
+            disabled={loading}
+            style={styles.switch}
+          >
+            <Text style={[styles.link, { color: c.muted }]}>
+              Lihat pengenalan aplikasi
             </Text>
           </Pressable>
         </View>
